@@ -36,7 +36,9 @@ export function blockingMissingPermissions(missing?: string[] | null): string[] 
 
 export function hasMissingTrackerPermission(hb: TrackerHeartbeat | null): boolean {
   if (!hb) return false;
-  if (blockingMissingPermissions(hb.missingPermissions).length > 0) return true;
+  // A tracker that sends the list is authoritative (an empty list means everything is granted, whatever its old error text says);
+  // only a tracker that predates the list falls back to reading its capture error.
+  if (hb.missingPermissions) return blockingMissingPermissions(hb.missingPermissions).length > 0;
   return /screen recording permission/i.test(hb.lastCaptureError || '');
 }
 

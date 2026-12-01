@@ -44,6 +44,18 @@ describe('checkTracker', () => {
     expect(actions.getTrackerPong.mock.calls.length).toBeLessThanOrEqual(17);
   });
 
+  it('uses the newer of the live reply and the heartbeat for missing permissions', async () => {
+    const t = (iso: string) => iso;
+    replyWith = id => ({ requestId: id, respondedAt: t('2026-12-01T10:00:00Z'), missingPermissions: [] } as never);
+    heartbeat = { agentVersion: '30', lastSeenAt: '2026-12-01T10:00:05Z', missingPermissions: ['screen_recording'] } as TrackerHeartbeat;
+    const newerHeartbeat = await run(checkTracker('a@x.us')) as { missingPermissions?: string[] };
+    expect(newerHeartbeat.missingPermissions).toEqual(['screen_recording']); // a denial reported after the clean reply is not wiped
+    vi.clearAllMocks(); pingedWith = '';
+    heartbeat = { agentVersion: '30', lastSeenAt: '2026-12-01T09:59:00Z', missingPermissions: ['screen_recording'] } as TrackerHeartbeat;
+    const newerReply = await run(checkTracker('a@x.us')) as { missingPermissions?: string[] };
+    expect(newerReply.missingPermissions).toEqual([]); // a reply newer than the heartbeat wins
+  });
+
   it('ignores an answer to someone else\'s ping', async () => {
     replyWith = () => ({ requestId: 'not-mine' });
     const result = await run(checkTracker('a@x.us')) as { trackerReplied: boolean };

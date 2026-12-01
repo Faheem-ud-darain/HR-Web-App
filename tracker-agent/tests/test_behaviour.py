@@ -196,3 +196,26 @@ def test_missing_permissions_reports_every_denied_permission(agent, monkeypatch)
     assert agent.missing_permissions() == []
     monkeypatch.setattr(agent.platform, "system", lambda: "Windows")
     assert agent.missing_permissions() == []
+
+
+def test_permission_popup_rearms_for_the_next_shift_while_still_blocked(agent, monkeypatch):
+    app = _fake_app(agent)
+    app._perm_warned_launch = False
+    app._perm_warned_shift = False
+    asked = []
+    monkeypatch.setattr(agent.messagebox, "askyesno", lambda *a, **k: asked.append(1) or False)
+    w = agent.TrackerApp._warn_permission_once
+    w(app, True)
+    w(app, True)
+    assert len(asked) == 1  # once per shift
+    w(app, False)  # shift over, still blocked
+    w(app, True)  # next shift
+    assert len(asked) == 3  # the launch prompt once, plus the next shift's
+
+
+def test_reconnect_heartbeat_carries_the_capture_health(agent):
+    import threading
+    from types import SimpleNamespace
+    app = SimpleNamespace(state_lock=threading.Lock(), state={"last_error": "x", "enabled": True})
+    health = agent.TrackerApp._capture_health_snapshot(app)
+    assert {"missingPermissions", "lastCaptureError", "captureEnabled"} <= set(health)

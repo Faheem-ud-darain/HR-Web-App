@@ -70,3 +70,11 @@ describe('shiftStartBlock: which missing permissions block', () => {
     expect(shiftStartBlock({ ...base, missingPermissions: ['input_monitoring'] })).toBe('tracker_permission');
   });
 });
+
+describe('shiftStartBlock: the newest permission reading wins', () => {
+  it('an empty list from the tracker means granted, even with an old capture error still in the heartbeat', () => {
+    const old = hb({ missingPermissions: [], lastCaptureError: 'Screen capture blocked - macOS Screen Recording permission not granted.' });
+    expect(shiftStartBlock({ ...base, heartbeat: old })).toBeNull();
+    expect(shiftStartBlock({ ...base, missingPermissions: [], heartbeat: old })).toBeNull();
+  });
+});

@@ -30,6 +30,8 @@ export function shiftStartBlock(input: {
   if (!input.trackerReplied && !input.heartbeatLive) return 'tracker_missing';
   if (needsTrackerUpdate(input.heartbeat?.agentVersion, input.heartbeat?.deviceLabel)) return 'tracker_outdated';
   if (hasStaleTrackerToken(input.heartbeat)) return 'tracker_reconnect';
-  if (blockingMissingPermissions(input.missingPermissions).length > 0 || hasMissingTrackerPermission(input.heartbeat)) return 'tracker_permission';
+  // The newest reading (checkTracker picks it) is authoritative when there is one; otherwise judge the heartbeat alone.
+  const blocked = input.missingPermissions ? blockingMissingPermissions(input.missingPermissions).length > 0 : hasMissingTrackerPermission(input.heartbeat);
+  if (blocked) return 'tracker_permission';
   return null;
 }

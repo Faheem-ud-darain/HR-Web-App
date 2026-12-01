@@ -2968,15 +2968,7 @@ class TrackerApp:
             else:
                 preserved_connected_at = None
 
-            with self.state_lock:
-                capture_health = {
-                    "lastCaptureAt": self.state.get("last_capture"),
-                    "lastCaptureError": self.state.get("last_error"),
-                    "isLocked": bool(self.state.get("is_locked", False)),
-                    "consecutiveCaptureFailures": self.state.get("consecutive_capture_failures", 0),
-                    "captureEnabled": bool(self.state.get("enabled", False)),
-                    "missingPermissions": missing_permissions(),
-                }
+            capture_health = self._capture_health_snapshot()
 
             upsert_heartbeat(
                 cfg["url"], None, cfg["employee_email"],
@@ -2998,6 +2990,19 @@ class TrackerApp:
             # explicit supersede (a different deviceId) stops the agent.
             return True
 
+    def _capture_health_snapshot(self):
+        """The capture-health fields of the heartbeat. One place, used by the regular check-in AND Reconnect: the heartbeat REPLACES the
+        previous one, so a Reconnect that left these out would erase a reported missing permission and let Start Shift through."""
+        with self.state_lock:
+            return {
+                "lastCaptureAt": self.state.get("last_capture"),
+                "lastCaptureError": self.state.get("last_error"),
+                "isLocked": bool(self.state.get("is_locked", False)),
+                "consecutiveCaptureFailures": self.state.get("consecutive_capture_failures", 0),
+                "captureEnabled": bool(self.state.get("enabled", False)),
+                "missingPermissions": missing_permissions(),
+            }
+
     def _handle_reconnect(self):
         if not self.cfg:
             return
@@ -3012,6 +3017,7 @@ class TrackerApp:
                 upsert_heartbeat(
                     self.cfg["url"], None, self.cfg["employee_email"],
                     self.cfg.get("device_id"), self.cfg.get("device_label", ""),
+                    capture_health=self._capture_health_snapshot(),
                 )
                 with self.state_lock:
                     self.state["connection_status"] = "connected"
@@ -3771,6 +3777,7 @@ class TrackerApp:
                 return
             self._perm_warned_shift = True
         else:
+            self._perm_warned_shift = False  # between shifts: the next shift started while still blocked warns again
             if getattr(self, "_perm_warned_launch", False):
                 return
             self._perm_warned_launch = True

@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { Capacitor } from '@capacitor/core';
 import { CareersView } from '@/components/ui/CareersView';
 import { ButtonLink } from '@/components/ui/Button';
 import { ArrowDownIcon as ArrowDown } from '@/components/ui/icons';
@@ -77,6 +78,9 @@ export default function Home() {
 
   useEffect(() => {
     let cancelled = false;
+    // In the app the saved sign-in may only be in native storage at first (the WebView's own copy can be empty), which the boot
+    // script cannot see. Hold the page behind the loader until the restore has finished and the session has been looked at.
+    if (Capacitor.isNativePlatform()) document.documentElement.setAttribute('data-signed-in', '1');
     (async () => {
       await hydrateSessionFromNativeStorage();
       if (cancelled) return;
@@ -102,7 +106,7 @@ export default function Home() {
   }, [router]);
 
   return (
-    <div className="landing-root min-h-screen bg-paper flex flex-col font-sans">
+    <div className="landing-root landing-home min-h-screen bg-paper flex flex-col font-sans">
       <HeroPosterPreloads />
       {/* The page paints for visitors straight away. If a saved sign-in is found, the boot script hides it (see globals.css) and
           this loader shows until the redirect to the dashboard takes over. */}
