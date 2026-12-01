@@ -144,7 +144,7 @@ LOG_FILE = os.path.join(LOG_DIR, "tracker.log")
 # app's own check makes the absence from that log, so an absence can never exist without the logged inactivity behind it.
 # v26 (2026-11-10): the tracker no longer reads or shows any pay (the 37-minute popup and notices carry no amount); the inactivity absence
 # now also tells the employee, HR and Admin; idle time is reported only for the part inside the open shift. Compatible with v25.
-APP_VERSION = "29"  # Bumped 28 -> 29. Earlier: 27 -> 28. Earlier: 26 -> 27, 25 -> 26. Earlier: 24 -> 25 (2026-10-14). Fully compatible with v24, so
+APP_VERSION = "30"  # Bumped 29 -> 30 (2026-12-01): reports missing macOS permissions (heartbeat + ping reply, so the dashboard can refuse Start Shift) and shows a lasting "Screen Recording is OFF" card + popup instead of a vanishing one. Compatible with v24: MIN_SUPPORTED_VERSION / TRACKER_MIN_VERSION stay at 24. Earlier: 28 -> 29. Earlier: 27 -> 28. Earlier: 26 -> 27, 25 -> 26. Earlier: 24 -> 25 (2026-10-14). Fully compatible with v24, so
 # MIN_SUPPORTED_VERSION / TRACKER_MIN_VERSION are NOT bumped (soft rollout).
 #   Lighter server load: realtime subscription scoped to this employee's own
 #   hr_tracker_signals row; cached row id (heartbeat = 2 requests, not 3); idle
@@ -228,6 +228,16 @@ APP_VERSION = "29"  # Bumped 28 -> 29. Earlier: 27 -> 28. Earlier: 26 -> 27, 25 
 # above is a hard breaking change for anything older (there is no dual-write
 # transition period — the portal cut over directly), so every already-
 # installed agent must be forced onto v24 rather than soft-rolled-out.
+# Shown when macOS says Screen Recording is not allowed for this app. The second case is the usual one: the switch looks ON in
+# System Settings but the app still can't record, because it was granted to an older copy of the app (every reinstall or update
+# is a new copy to macOS) or the app was not restarted after the switch was flipped.
+SCREEN_PERMISSION_HELP = (
+    "No screenshots can be taken: macOS has not allowed DelCargo Tracker to record the screen.\n"
+    "1. Open System Settings > Privacy & Security > Screen Recording.\n"
+    "2. If DelCargo Tracker is listed, select it and click the minus (-) button, then add it again with the plus (+) button "
+    "(a switch that already looks ON can belong to an older copy of the app).\n"
+    "3. Quit DelCargo Tracker completely and open it again. This warning goes away once it works."
+)
 MIN_SUPPORTED_VERSION = "24"
 GITHUB_REPO = "Faheem-ud-darain/HR-Web-App"
 GITHUB_LATEST_RELEASE_API = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
@@ -1246,7 +1256,7 @@ def write_quit_intent(base_url, employee_email):
     return False
 
 
-def write_pong(base_url, employee_email, request_id):
+def write_pong(base_url, employee_email, request_id, missing=None):
     """Signal 4: Writes the pong response to a portal ping.
     Called when the realtime SSE loop detects a ping on this employee's
     hr_tracker_signals row. The requestId from the ping is echoed back so
@@ -1255,6 +1265,8 @@ def write_pong(base_url, employee_email, request_id):
         "employeeEmail": employee_email,
         "requestId": request_id,
         "respondedAt": datetime.now(timezone.utc).isoformat(),
+        # Live, so Start Shift can refuse right now rather than trust an older heartbeat.
+        "missingPermissions": list(missing or []),
     }
     try:
         set_tracker_signal_field(base_url, employee_email, "pong", payload)
@@ -1300,6 +1312,7 @@ def write_diagnostics(base_url, employee_email, state_snapshot, cfg):
         "isLocked": bool(state_snapshot.get("is_locked")),
         "lastError": state_snapshot.get("last_error"),
         "lastCaptureAt": state_snapshot.get("last_capture"),
+        "missingPermissions": missing_permissions(),
         "consecutiveCaptureFailures": state_snapshot.get("consecutive_capture_failures"),
         "intervalMinutes": state_snapshot.get("interval"),
         "autostart": bool((cfg or {}).get("autostart")),
@@ -1452,6 +1465,40 @@ def _macos_request_screen_capture_access():
         cg.CGRequestScreenCaptureAccess()
     except Exception:
         pass
+
+
+_ax_framework = None
+
+
+def _macos_has_accessibility_access():
+    """AXIsProcessTrusted: whether macOS lets this app use the Accessibility APIs. Does not prompt. None when the check is unavailable."""
+    global _ax_framework
+    if _ax_framework is None:
+        try:
+            _ax_framework = ctypes.CDLL("/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices")
+            _ax_framework.AXIsProcessTrusted.restype = ctypes.c_bool
+        except Exception:
+            _ax_framework = False
+    if not _ax_framework:
+        return None
+    try:
+        return bool(_ax_framework.AXIsProcessTrusted())
+    except Exception:
+        return None
+
+
+def missing_permissions():
+    """Ids of every OS permission this app can detect as not granted right now ([] when all is well, or when this OS has no such
+    permission or cannot say). Reported in the heartbeat and the ping reply. This list only REPORTS: which ids actually stop a shift
+    from starting is decided by the web dashboard (NON_BLOCKING_TRACKER_PERMISSIONS in core/timesheets.ts), so that choice can change
+    with a web deploy and no new tracker build. Today the tracker truly needs only Screen Recording; Accessibility is reported too."""
+    missing = []
+    if platform.system() == "Darwin":
+        if _macos_has_screen_recording_access() is False:
+            missing.append("screen_recording")
+        if _macos_has_accessibility_access() is False:
+            missing.append("accessibility")
+    return missing
 
 
 def _get_macos_idle_seconds():
@@ -2344,6 +2391,11 @@ class TrackerApp:
             # separately, and authoritatively, by capture_and_encode()'s
             # black-frame check).
             "last_error": initial_warning,
+            # True while macOS says this app may not record the screen. Kept apart from last_error on purpose: every
+            # successful settings poll clears last_error, which used to wipe this warning and leave the card showing a
+            # green "Tracking Active" while no screenshot could be taken. Re-read from the OS on every UI tick, so it clears
+            # by itself the moment the permission really takes effect.
+            "permission_blocked": False,
             "connection_status": "unknown",  # "connected" | "disconnected" | "superseded"
             "superseded_device": None,
             "heartbeat_error": None,
@@ -2923,6 +2975,7 @@ class TrackerApp:
                     "isLocked": bool(self.state.get("is_locked", False)),
                     "consecutiveCaptureFailures": self.state.get("consecutive_capture_failures", 0),
                     "captureEnabled": bool(self.state.get("enabled", False)),
+                    "missingPermissions": missing_permissions(),
                 }
 
             upsert_heartbeat(
@@ -3004,7 +3057,7 @@ class TrackerApp:
         # Write pong in a background thread so the SSE loop isn't blocked
         threading.Thread(
             target=write_pong,
-            args=(self.cfg["url"], employee_email, request_id),
+            args=(self.cfg["url"], employee_email, request_id, missing_permissions()),
             daemon=True,
         ).start()
 
@@ -3662,7 +3715,13 @@ class TrackerApp:
                     self.conn_status_var.set("Checking connection…")
 
             tray_mode = "off"
-            if s.get("last_error"):
+            blocked = self._refresh_permission_blocked()
+            if blocked:
+                self.status_var.set("⚠ Screen Recording is OFF")
+                self.detail_var.set(SCREEN_PERMISSION_HELP)
+                tray_mode = "off"
+                self._warn_permission_once(s.get("shift_active"))
+            elif s.get("last_error"):
                 self.status_var.set("⚠ Connection issue")
                 self.detail_var.set(s["last_error"])
                 tray_mode = "off"
@@ -3692,6 +3751,34 @@ class TrackerApp:
                 except Exception:
                     pass
         self.root.after(2000, self._tick)
+
+    def _refresh_permission_blocked(self) -> bool:
+        """Asks macOS (no prompt) whether this app may record the screen, and keeps state["permission_blocked"] in step.
+        False off macOS, or when the OS can't answer (the capture itself still fails loudly in that case)."""
+        blocked = platform.system() == "Darwin" and _macos_has_screen_recording_access() is False
+        with self.state_lock:
+            self.state["permission_blocked"] = blocked
+        if not blocked:
+            self._perm_warned_launch = False
+            self._perm_warned_shift = False
+        return blocked
+
+    def _warn_permission_once(self, shift_active):
+        """A dialog the employee cannot miss: once when the app opens blocked, and once more each time a shift starts while it is
+        still blocked. The status card alone was easy to overlook, and a shift started fine without any screenshots."""
+        if shift_active:
+            if getattr(self, "_perm_warned_shift", False):
+                return
+            self._perm_warned_shift = True
+        else:
+            if getattr(self, "_perm_warned_launch", False):
+                return
+            self._perm_warned_launch = True
+        try:
+            if messagebox.askyesno(APP_NAME, SCREEN_PERMISSION_HELP + "\n\nOpen the Screen Recording settings now?"):
+                subprocess.Popen(["open", "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture"])
+        except Exception:
+            pass
 
     def _shift_marks(self):
         with self.state_lock:

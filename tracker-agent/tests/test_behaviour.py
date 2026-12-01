@@ -148,3 +148,51 @@ def test_the_stretch_that_ends_the_shift_is_logged_before_the_shift_ends(agent):
     block = source[source.index("auto_absent_fired = True\n                # The stretch is logged now"):]
     assert block.index("self._submit_idle_in_shift(") < block.index("end_shift_for_inactivity(")  # once the shift ends, tracking is off and nothing would report it
     assert source.count("INACTIVITY_THRESHOLD_SECONDS and not auto_absent_fired:") == 2  # and the resume path does not log the same stretch a second time
+
+
+# ── Screen Recording warning (Mac) ─────────────────────────────────────────
+def _fake_app(agent):
+    import threading
+    from types import SimpleNamespace
+    return SimpleNamespace(state_lock=threading.Lock(), state={"permission_blocked": False}, _perm_warned_launch=True, _perm_warned_shift=True)
+
+
+def test_blocked_screen_recording_is_flagged_and_survives_a_clean_poll(agent, monkeypatch):
+    monkeypatch.setattr(agent.platform, "system", lambda: "Darwin")
+    monkeypatch.setattr(agent, "_macos_has_screen_recording_access", lambda: False)
+    app = _fake_app(agent)
+    assert agent.TrackerApp._refresh_permission_blocked(app) is True
+    assert app.state["permission_blocked"] is True
+    app.state["last_error"] = None  # what every successful settings poll does: must not hide the warning
+    assert agent.TrackerApp._refresh_permission_blocked(app) is True
+
+
+def test_screen_recording_warning_clears_and_rearms_when_granted(agent, monkeypatch):
+    monkeypatch.setattr(agent.platform, "system", lambda: "Darwin")
+    monkeypatch.setattr(agent, "_macos_has_screen_recording_access", lambda: True)
+    app = _fake_app(agent)
+    assert agent.TrackerApp._refresh_permission_blocked(app) is False
+    assert app.state["permission_blocked"] is False
+    assert app._perm_warned_launch is False and app._perm_warned_shift is False  # so a later revoke warns again
+
+
+def test_no_screen_recording_warning_when_macos_cannot_answer_or_not_a_mac(agent, monkeypatch):
+    app = _fake_app(agent)
+    monkeypatch.setattr(agent.platform, "system", lambda: "Darwin")
+    monkeypatch.setattr(agent, "_macos_has_screen_recording_access", lambda: None)
+    assert agent.TrackerApp._refresh_permission_blocked(app) is False
+    monkeypatch.setattr(agent.platform, "system", lambda: "Windows")
+    assert agent.TrackerApp._refresh_permission_blocked(app) is False
+
+
+def test_missing_permissions_reports_every_denied_permission(agent, monkeypatch):
+    monkeypatch.setattr(agent.platform, "system", lambda: "Darwin")
+    monkeypatch.setattr(agent, "_macos_has_screen_recording_access", lambda: False)
+    monkeypatch.setattr(agent, "_macos_has_accessibility_access", lambda: False)
+    assert agent.missing_permissions() == ["screen_recording", "accessibility"]
+    monkeypatch.setattr(agent, "_macos_has_accessibility_access", lambda: None)
+    assert agent.missing_permissions() == ["screen_recording"]
+    monkeypatch.setattr(agent, "_macos_has_screen_recording_access", lambda: True)
+    assert agent.missing_permissions() == []
+    monkeypatch.setattr(agent.platform, "system", lambda: "Windows")
+    assert agent.missing_permissions() == []

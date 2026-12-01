@@ -259,6 +259,8 @@ export interface TrackerHeartbeat {
   consecutiveCaptureFailures?: number;
   /** Whether the agent currently believes it *should* be capturing (HR toggle on AND an active shift) — lets the dashboard avoid flagging "not capturing" when there's simply no shift running right now. */
   captureEnabled?: boolean;
+  /** OS permissions the tracker needs and does not have (today only 'screen_recording', on a Mac). Absent on trackers older than the build that added it. */
+  missingPermissions?: string[];
 }
 
 export type CaptureHealthStatus = 'ok' | 'locked' | 'failing' | 'idle' | 'unknown' | 'stale_token';
@@ -291,6 +293,8 @@ export interface TrackerPong {
   employeeEmail: string;
   requestId: string;   // echoed from the ping — portal validates this matches
   respondedAt: string; // ISO
+  /** Live list of OS permissions the tracker lacks when it answered (see TrackerHeartbeat.missingPermissions). */
+  missingPermissions?: string[];
 }
 
 export interface TrackerStopCommand {

@@ -12,9 +12,10 @@ const TIMEOUT_MS = 8000;
  * that is plainly running. The wait is measured on the clock, not by counting polls, so a slow connection cannot stretch it
  * (it once left "Connecting to tracker…" showing for 11+ minutes).
  */
-export async function checkTracker(email: string): Promise<{ trackerReplied: boolean; heartbeat: TrackerHeartbeat | null; heartbeatLive: boolean; heartbeatReadFailed: boolean }> {
+export async function checkTracker(email: string): Promise<{ trackerReplied: boolean; missingPermissions?: string[]; heartbeat: TrackerHeartbeat | null; heartbeatLive: boolean; heartbeatReadFailed: boolean }> {
   const requestId = Math.random().toString(36).slice(2) + Date.now().toString(36);
   let trackerReplied = false;
+  let pongMissing: string[] | undefined; // the permissions the tracker says it lacks, read live from its reply
   try {
     await hrActions.clearTrackerPong(email); // an old reply from an earlier try
     await hrActions.writeTrackerPing(email, requestId);
@@ -23,7 +24,7 @@ export async function checkTracker(email: string): Promise<{ trackerReplied: boo
       await new Promise(r => setTimeout(r, POLL_MS));
       try {
         const pong = await hrActions.getTrackerPong(email);
-        if (pong?.requestId === requestId) { trackerReplied = true; break; }
+        if (pong?.requestId === requestId) { trackerReplied = true; pongMissing = pong.missingPermissions; break; }
       } catch { /* a failed poll is not an answer: keep trying */ }
     }
   } catch {
@@ -37,7 +38,9 @@ export async function checkTracker(email: string): Promise<{ trackerReplied: boo
   let heartbeat: TrackerHeartbeat | null = null;
   let heartbeatReadFailed = false;
   try { heartbeat = (await hrActions.getTrackerHeartbeatStrict(email)) ?? null; } catch { heartbeatReadFailed = true; }
-  return { trackerReplied, heartbeat, heartbeatLive: hrActions.isHeartbeatLive(heartbeat), heartbeatReadFailed };
+  // The reply is newer than the heartbeat: its list is what the "permission needed" prompt shows.
+  if (heartbeat && pongMissing) heartbeat = { ...heartbeat, missingPermissions: pongMissing };
+  return { trackerReplied, missingPermissions: pongMissing, heartbeat, heartbeatLive: hrActions.isHeartbeatLive(heartbeat), heartbeatReadFailed };
 }
 
 /** Runs a write that is safe to repeat (clockIn returns the shift already open; clockOut does nothing when none is open) once more after a failure. */

@@ -22,6 +22,24 @@ const STALE_TOKEN_ERROR_MARKER = 'Setup token not recognized';
 // this specific error — indistinguishable from "not on shift" unless this
 // exact error string is checked for. Exported so both the Start Shift gate
 // (employee/page.tsx) and getCaptureHealth below can use the same check.
+// A tracker that cannot record the screen must not start a shift. Newer trackers say so in `missingPermissions`; a tracker that
+// predates that field still reports the macOS refusal in its last capture error, so that text counts too.
+// The tracker REPORTS every permission it can see is missing; this list says which ones do NOT stop a shift. Anything else it ever
+// reports blocks by default. Change it here (a web deploy), never in the tracker.
+export const NON_BLOCKING_TRACKER_PERMISSIONS: string[] = ['accessibility'];
+export const TRACKER_PERMISSION_LABELS: Record<string, string> = { screen_recording: 'Screen Recording', accessibility: 'Accessibility' };
+
+/** The reported permissions that stop a shift from starting. */
+export function blockingMissingPermissions(missing?: string[] | null): string[] {
+  return (missing ?? []).filter(p => !NON_BLOCKING_TRACKER_PERMISSIONS.includes(p));
+}
+
+export function hasMissingTrackerPermission(hb: TrackerHeartbeat | null): boolean {
+  if (!hb) return false;
+  if (blockingMissingPermissions(hb.missingPermissions).length > 0) return true;
+  return /screen recording permission/i.test(hb.lastCaptureError || '');
+}
+
 export function hasStaleTrackerToken(hb: TrackerHeartbeat | null): boolean {
   return !!hb && hb.captureEnabled === false && (hb.lastCaptureError || '').includes(STALE_TOKEN_ERROR_MARKER);
 }

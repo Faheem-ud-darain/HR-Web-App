@@ -37,3 +37,36 @@ describe('shiftStartBlock', () => {
     expect(shiftStartBlock({ ...base, trackerReplied: true, heartbeatReadFailed: true })).toBeNull();
   });
 });
+
+describe('shiftStartBlock: missing permissions', () => {
+  it('blocks when the tracker says in its live reply that a permission is missing', () => {
+    expect(shiftStartBlock({ ...base, missingPermissions: ['screen_recording'] })).toBe('tracker_permission');
+  });
+  it('blocks when the heartbeat lists a missing permission', () => {
+    expect(shiftStartBlock({ ...base, heartbeat: hb({ missingPermissions: ['screen_recording'] }) })).toBe('tracker_permission');
+  });
+  it('blocks an older tracker that only reports the macOS refusal as its capture error', () => {
+    expect(shiftStartBlock({ ...base, heartbeat: hb({ lastCaptureError: 'Capture/upload failed: Screen capture blocked - macOS Screen Recording permission not granted.' }) })).toBe('tracker_permission');
+  });
+  it('lets a tracker with every permission start', () => {
+    expect(shiftStartBlock({ ...base, missingPermissions: [], heartbeat: hb({ missingPermissions: [] }) })).toBeNull();
+  });
+  it('does not add the block for an untracked employee', () => {
+    expect(shiftStartBlock({ ...base, tracked: false, missingPermissions: ['screen_recording'] })).toBeNull();
+  });
+  it('keeps the older reasons first', () => {
+    expect(shiftStartBlock({ ...base, missingPermissions: ['screen_recording'], heartbeat: hb({ agentVersion: '0.0.1' }) })).toBe('tracker_outdated');
+  });
+});
+
+describe('shiftStartBlock: which missing permissions block', () => {
+  it('does not block on Accessibility alone (the tracker reports it but does not need it)', () => {
+    expect(shiftStartBlock({ ...base, missingPermissions: ['accessibility'], heartbeat: hb({ missingPermissions: ['accessibility'] }) })).toBeNull();
+  });
+  it('blocks on Screen Recording even when Accessibility is also reported', () => {
+    expect(shiftStartBlock({ ...base, missingPermissions: ['accessibility', 'screen_recording'] })).toBe('tracker_permission');
+  });
+  it('blocks on any permission id it does not know, so a future one needs no web change', () => {
+    expect(shiftStartBlock({ ...base, missingPermissions: ['input_monitoring'] })).toBe('tracker_permission');
+  });
+});
