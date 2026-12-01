@@ -3,6 +3,7 @@
 import { Tabs } from '@/components/ui/Tabs';
 import { IconButton } from '@/components/ui/IconButton';
 import React, { useState } from 'react';
+import { useIsClient } from '@/lib/useIsClient';
 import { StatusDot } from '@/components/ui/StatusDot';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { CareerPosition, CareerApplication, useCareers, useWarehouses, useTeams, hrActions, getCareerApplicationsAdmin } from '@/lib/hrData';
@@ -27,9 +28,12 @@ export function CareersView({ role, hero = true }: CareersViewProps) {
   const { data: allWarehouses } = useWarehouses();
   const { data: allTeams } = useTeams();
 
-  const positions = allCareers || [];
-  const warehouseCount = allWarehouses ? allWarehouses.length : 0;
-  const teamCount = allTeams ? allTeams.length : 0;
+  // This page is now rendered on the server, where the query data is empty, while a browser may already hold cached data. Showing
+  // the data only once mounted keeps the first client render identical to the server's (no hydration error).
+  const isClient = useIsClient();
+  const positions = (isClient && allCareers) || [];
+  const warehouseCount = isClient && allWarehouses ? allWarehouses.length : 0;
+  const teamCount = isClient && allTeams ? allTeams.length : 0;
 
   // Applications hold applicant PII (name, email, cover letter) — plan 012
   // moved this off the public `useCareerApplications()` hook onto an

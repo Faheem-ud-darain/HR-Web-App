@@ -97,7 +97,7 @@ export function ShiftControlCard({ shiftActive, userProfile, geoPermission, live
                       // May this person start right now? (rules: shiftStartBlock in core/shiftStart.ts). A tracked employee's
                       // desktop tracker is checked live first (checkTracker): it must answer, or have a live heartbeat.
                       const tracked = !isMobileApp && isTrackingLiveFor(userProfile);
-                      let tracker = { trackerReplied: false, heartbeat: null as TrackerHeartbeat | null, heartbeatLive: false, heartbeatReadFailed: false };
+                      let tracker: Awaited<ReturnType<typeof checkTracker>> = { trackerReplied: false, heartbeat: null as TrackerHeartbeat | null, heartbeatLive: false, heartbeatReadFailed: false };
                       if (tracked) {
                         setPingingTracker(true);
                         tracker = await checkTracker(userProfile.email);

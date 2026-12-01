@@ -1405,3 +1405,7 @@ svg[data-icon='square'] { --icon-pose: scale(1.12); }
 @keyframes splash-slow-hint-in {
   to { visibility: visible; opacity: 1; }
 }
+
+/* A saved sign-in was found at boot (themeBoot.ts): don't flash the HOME page before the redirect to the dashboard. Only the home page
+   (app/page.tsx) carries .landing-home and removes the mark; the other public pages (changelog, privacy, support, careers) stay visible. */
+html[data-signed-in] .landing-home { visibility: hidden; }
