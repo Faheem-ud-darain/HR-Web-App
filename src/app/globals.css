@@ -1405,3 +1405,6 @@ svg[data-icon='square'] { --icon-pose: scale(1.12); }
 @keyframes splash-slow-hint-in {
   to { visibility: visible; opacity: 1; }
 }
+
+/* A saved sign-in was found at boot (themeBoot.ts): don't flash the public page before the redirect to the dashboard. */
+html[data-signed-in] .landing-root { visibility: hidden; }

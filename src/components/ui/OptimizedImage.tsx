@@ -12,7 +12,7 @@ interface OptimizedImageProps extends Omit<ImageProps, 'src'> {
 export const OptimizedImage: React.FC<OptimizedImageProps> = ({
   src,
   alt,
-  fallbackSrc = '/AppIconNoText.png',
+  fallbackSrc = '/icons/icon-192.webp',
   className = '',
   priority,
   ...props

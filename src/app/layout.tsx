@@ -42,7 +42,7 @@ export const metadata: Metadata = {
   icons: {
     icon: "/icons/icon-192.webp",
     shortcut: "/icons/icon-192.webp",
-    apple: "/icons/icon-192.webp",
+    apple: "/icons/icon-192.png",
   },
   // iOS's home-screen "standalone" mode + its (more limited) auto-generated
   // launch screen keys off these apple-mobile-web-app-* tags rather than
