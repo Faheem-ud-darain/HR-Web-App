@@ -17,6 +17,9 @@ export function CaptureHealthBadge({ hb }: { hb: TrackerHeartbeat | null }) {
   if (health.status === 'failing') {
     return <Badge variant="danger" size="sm" className="gap-1" title={health.detail}><ImageOff className="h-3.5 w-3.5" /> No Screenshots</Badge>;
   }
+  if (health.status === 'last_shift_failed') {
+    return <Badge variant="warning" size="sm" className="gap-1" title={health.detail}><ImageOff className="h-3.5 w-3.5" /> Last shift: no screenshots</Badge>;
+  }
   if (health.status === 'stale_token') {
     // The setup code was regenerated but this running agent still uses the OLD token, so it cannot find its own
     // settings row. That is not the same as "not on shift", and without its own badge it looked identical to a

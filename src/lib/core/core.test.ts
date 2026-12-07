@@ -120,6 +120,8 @@ describe('timesheets', () => {
     expect(getCaptureHealth(hb({ captureEnabled: false, lastCaptureError: 'Setup token not recognized' })).status).toBe('stale_token');
     expect(hasStaleTrackerToken(hb({ captureEnabled: false, lastCaptureError: 'Setup token not recognized' }))).toBe(true);
     expect(getCaptureHealth(hb({ captureEnabled: false })).status).toBe('idle');
+    expect(getCaptureHealth(hb({ captureEnabled: false, consecutiveCaptureFailures: 2 })).status).toBe('idle');
+    expect(getCaptureHealth(hb({ captureEnabled: false, consecutiveCaptureFailures: 12 })).status).toBe('last_shift_failed');
     expect(getCaptureHealth(hb({ captureEnabled: true, consecutiveCaptureFailures: 3 })).status).toBe('failing');
     expect(getCaptureHealth(hb({ captureEnabled: true, consecutiveCaptureFailures: 0 })).status).toBe('ok');
   });

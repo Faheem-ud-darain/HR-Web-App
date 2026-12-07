@@ -263,7 +263,7 @@ export interface TrackerHeartbeat {
   missingPermissions?: string[];
 }
 
-export type CaptureHealthStatus = 'ok' | 'locked' | 'failing' | 'idle' | 'unknown' | 'stale_token';
+export type CaptureHealthStatus = 'ok' | 'locked' | 'failing' | 'idle' | 'unknown' | 'stale_token' | 'last_shift_failed';
 
 export interface ShiftTabHeartbeat { employeeEmail: string; lastSeenAt: string; }
 
@@ -329,6 +329,10 @@ export interface TrackerDiagnostics {
   updateAvailableVersion?: string;
   /** Last lines of the tracker's local log (v25+), secrets redacted by the agent. */
   logTail?: string;
+  /** When the current capture error first appeared; it stays until a capture succeeds (v31+). */
+  lastErrorAt?: string;
+  /** The tracker's last ~20 errors, oldest first (v31+), secrets redacted by the agent. */
+  errorHistory?: { at: string; kind: string; message: string }[];
 }
 
 export interface UserSessionSlot {

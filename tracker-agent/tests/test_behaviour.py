@@ -219,3 +219,92 @@ def test_reconnect_heartbeat_carries_the_capture_health(agent):
     app = SimpleNamespace(state_lock=threading.Lock(), state={"last_error": "x", "enabled": True})
     health = agent.TrackerApp._capture_health_snapshot(app)
     assert {"missingPermissions", "lastCaptureError", "captureEnabled"} <= set(health)
+
+
+def _error_app(agent):
+    import threading
+    from types import SimpleNamespace
+    return SimpleNamespace(state_lock=threading.Lock(), state={"last_error": None, "enabled": True})
+
+
+def test_a_capture_error_stays_until_a_capture_succeeds(agent):
+    app = _error_app(agent)
+    agent.TrackerApp._note_error(app, "Capture/upload failed", "boom", sticky=True)
+    app.state["last_error"] = None  # what every clean settings poll does
+    assert app.state["capture_error"] == "boom"
+    assert agent.TrackerApp._capture_health_snapshot(app)["lastCaptureError"] == "boom"
+
+
+def test_error_history_is_capped_and_redacts_tokens(agent):
+    app = _error_app(agent)
+    for i in range(agent.ERROR_HISTORY_MAX + 5):
+        agent.TrackerApp._note_error(app, "Capture/upload failed", f"https://x/api?token=agt_secret{i} failed", sticky=True)
+    history = app.state["error_history"]
+    assert len(history) == agent.ERROR_HISTORY_MAX
+    assert "agt_secret" not in json.dumps(history) and "[redacted]" in history[-1]["message"]
+
+
+def test_diagnostics_report_the_sticky_error_and_history(agent, monkeypatch):
+    sent = {}
+    monkeypatch.setattr(agent, "set_tracker_signal_field", lambda base, email, field, payload: sent.update(payload=payload))
+    snapshot = {"last_error": None, "capture_error": "no permission", "capture_error_at": "2026-12-07T16:00:00+00:00",
+                "error_history": [{"at": "t", "kind": "Capture/upload failed", "message": "no permission"}]}
+    agent.write_diagnostics("http://pb", "a@b.c", snapshot, {})
+    assert sent["payload"]["lastError"] == "no permission"
+    assert sent["payload"]["lastErrorAt"] == "2026-12-07T16:00:00+00:00"
+    assert sent["payload"]["errorHistory"][0]["message"] == "no permission"
+
+
+def test_repeated_noise_is_logged_once_per_window(agent, monkeypatch, capsys):
+    agent._throttle_last.clear()
+    for _ in range(5):
+        agent._log_throttled("realtime-down", "[info] down")
+    assert capsys.readouterr().out.count("[info] down") == 1
+    monkeypatch.setattr(agent.time, "monotonic", lambda: 10**9)
+    agent._log_throttled("realtime-down", "[info] down")
+    assert capsys.readouterr().out.count("[info] down") == 1
+
+
+def _parking(agent, tmp_path, monkeypatch):
+    monkeypatch.setattr(agent, "PENDING_SCREENSHOT_DIR", str(tmp_path / "pending_screenshots"))
+
+
+def test_a_screenshot_that_could_not_upload_is_kept_and_sent_later_with_its_original_time(agent, tmp_path, monkeypatch):
+    _parking(agent, tmp_path, monkeypatch)
+    taken = (datetime.now(timezone.utc) - timedelta(minutes=20)).isoformat()
+    assert agent.park_screenshot("a@b.c", b"img", 10, 5, taken, device_id="d", device_label="Mac") is True
+    sent = []
+    monkeypatch.setattr(agent, "upload_screenshot", lambda base, email, data, w, h, **kw: sent.append((email, data, w, h, kw["captured_at"])))
+    assert agent.flush_pending_screenshots({"url": "http://pb", "token": "t"}, "a@b.c") == 1
+    assert sent == [("a@b.c", b"img", 10, 5, taken)]
+    assert agent._pending_screenshot_names() == []  # gone from disk once delivered
+
+
+def test_flush_stops_at_the_first_failure_and_keeps_the_rest(agent, tmp_path, monkeypatch):
+    _parking(agent, tmp_path, monkeypatch)
+    now = datetime.now(timezone.utc).isoformat()
+    for _ in range(3):
+        agent.park_screenshot("a@b.c", b"x", 1, 1, now)
+
+    def down(*a, **k):
+        raise OSError("offline")
+    monkeypatch.setattr(agent, "upload_screenshot", down)
+    assert agent.flush_pending_screenshots({"url": "u"}, "a@b.c") == 0
+    assert len(agent._pending_screenshot_names()) == 3
+
+
+def test_parked_screenshots_are_capped_and_never_sent_for_another_account_or_when_too_old(agent, tmp_path, monkeypatch):
+    _parking(agent, tmp_path, monkeypatch)
+    now = datetime.now(timezone.utc).isoformat()
+    for _ in range(agent.PENDING_SCREENSHOT_MAX + 4):
+        agent.park_screenshot("a@b.c", b"x", 1, 1, now)
+    assert len(agent._pending_screenshot_names()) == agent.PENDING_SCREENSHOT_MAX
+    sent = []
+    monkeypatch.setattr(agent, "upload_screenshot", lambda *a, **k: sent.append(1))
+    assert agent.flush_pending_screenshots({"url": "u"}, "someone-else@b.c") == 0 and not sent  # left alone, not sent as them
+    old = (datetime.now(timezone.utc) - timedelta(hours=7)).isoformat()
+    for n in agent._pending_screenshot_names():
+        agent._drop_pending_screenshot(n)
+    agent.park_screenshot("a@b.c", b"x", 1, 1, old)
+    assert agent.flush_pending_screenshots({"url": "u"}, "a@b.c") == 0 and not sent
+    assert agent._pending_screenshot_names() == []  # too old: dropped, not sent
