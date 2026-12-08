@@ -5,7 +5,7 @@ import { Modal } from '@/components/ui/Modal';
 import { Button, ButtonLink } from '@/components/ui/Button';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { displayName, Profile, TrackingSettings, TrackerDiagnostics } from '@/lib/hrData';
-import { TRACKER_DOWNLOAD_WINDOWS_URL, TRACKER_DOWNLOAD_MACS, TRACKER_MAC_CHIP_HINT, TRACKER_DOWNLOAD_CHROMEOS_URL, encodeSetupCode, getPocketBaseConfig, POCKETBASE_URL } from '@/lib/trackerSetup';
+import { forceUpdateAction, TRACKER_DOWNLOAD_WINDOWS_URL, TRACKER_DOWNLOAD_MACS, TRACKER_MAC_CHIP_HINT, TRACKER_DOWNLOAD_CHROMEOS_URL, encodeSetupCode, getPocketBaseConfig, POCKETBASE_URL } from '@/lib/trackerSetup';
 import { DownloadSimpleIcon as Download, CopyIcon as Copy, ArrowsClockwiseIcon as RefreshCw, WifiSlashIcon as WifiOff, WarningIcon as AlertTriangle } from '@/components/ui/icons';
 import { formatDateTimeNY } from '@/lib/timezone';
 import { AGENT_SCRIPT_PATH } from '@/lib/core/trackingWindow';
@@ -24,13 +24,19 @@ interface TrackerSetupModalProps {
   handleRunDiagnostics: (email: string) => Promise<void>;
   diagnosticsStatus: "idle" | "waiting" | "ok" | "timeout" | "error";
   handleReloadSettingsNow: (email: string) => Promise<void>;
-  handleTrackerAction: (email: string, type: 'reconnect' | 'restart') => Promise<void>;
+  handleTrackerAction: (email: string, type: 'reconnect' | 'restart' | 'update') => Promise<void>;
+  // What the employee's tracker reports about itself (from its heartbeat); decides what "Force Update" can do.
+  agentVersion?: string;
+  deviceLabel?: string;
   diagnosticsResult: TrackerDiagnostics | null;
   copyDiagnosticsReport: (emp: Profile, diag: TrackerDiagnostics) => void;
   copiedDiagnostics: boolean;
 }
 
-export function TrackerSetupModal({ setupEmp, diagnosticsRequestIdRef, setSetupEmp, role, settingsFor, copySetupCode, copied, handleRegenerateToken, handleForceDisconnect, copyConfig, handleRunDiagnostics, diagnosticsStatus, handleReloadSettingsNow, handleTrackerAction, diagnosticsResult, copyDiagnosticsReport, copiedDiagnostics }: TrackerSetupModalProps) {
+export function TrackerSetupModal({ setupEmp, diagnosticsRequestIdRef, setSetupEmp, role, settingsFor, copySetupCode, copied, handleRegenerateToken, handleForceDisconnect, copyConfig, handleRunDiagnostics, diagnosticsStatus, handleReloadSettingsNow, handleTrackerAction, agentVersion, deviceLabel, diagnosticsResult, copyDiagnosticsReport, copiedDiagnostics }: TrackerSetupModalProps) {
+  const forceUpdate = forceUpdateAction(agentVersion, deviceLabel);
+  const [confirmUpdate, setConfirmUpdate] = useState(false);
+  const [updateSentFor, setUpdateSentFor] = useState<string | null>(null); // the employee a request was just sent for
   const [confirmRestart, setConfirmRestart] = useState(false);
   return (
     <>
@@ -99,7 +105,10 @@ export function TrackerSetupModal({ setupEmp, diagnosticsRequestIdRef, setSetupE
                       <Button variant="secondary" size="sm" onClick={() => handleReloadSettingsNow(setupEmp.email)} title="Tell the tracker to re-check its settings and shift status right now instead of waiting for its next poll"><RefreshCw className="h-3.5 w-3.5" /> Reload Settings Now</Button>
                       <Button variant="secondary" size="sm" onClick={() => handleTrackerAction(setupEmp.email, 'reconnect')} title="Make the tracker re-claim this device and refresh its connection now (tracker v25+)"><RefreshCw className="h-3.5 w-3.5" /> Reconnect Device</Button>
                       <Button variant="secondary" size="sm" onClick={() => setConfirmRestart(true)} title="Close and reopen the tracker app on the employee's machine without ending their shift (tracker v25+)"><RefreshCw className="h-3.5 w-3.5" /> Restart Tracker</Button>
+                      <Button variant="secondary" size="sm" disabled={!forceUpdate.command} onClick={() => setConfirmUpdate(true)} title={forceUpdate.command ? 'Make the tracker download and install the newest version now, without ending the shift' : forceUpdate.reason}><Download className="h-3.5 w-3.5" /> Force Update</Button>
                     </div>
+                    {!!setupEmp && updateSentFor === setupEmp.email && <p role="status" className="text-caption text-emerald-700 font-semibold">Update request sent. When the tracker picks it up it downloads the new version and shows the employee a restart prompt (it restarts by itself after 5 minutes; a running shift is not ended). Run Diagnostics in a minute to see the result.</p>}
+                    {!forceUpdate.command && forceUpdate.reason && <p className="text-caption text-slate-500">{forceUpdate.reason}</p>}
     
                     {diagnosticsStatus === 'timeout' && (
                       <div className="flex items-start gap-2 bg-amber-50 border border-amber-200 p-3 rounded-lg">
@@ -165,6 +174,16 @@ export function TrackerSetupModal({ setupEmp, diagnosticsRequestIdRef, setSetupE
               );
             })()}
           </Modal>
+    <ConfirmDialog
+      isOpen={confirmUpdate}
+      onClose={() => setConfirmUpdate(false)}
+      onConfirm={() => { setConfirmUpdate(false); if (setupEmp && forceUpdate.command) { const email = setupEmp.email; void handleTrackerAction(email, forceUpdate.command).then(() => setUpdateSentFor(email)); } }}
+      title="Force this tracker to update?"
+      message={forceUpdate.command === 'restart'
+        ? 'This tracker is on an older version that cannot be told to update directly. It will be restarted now (a running shift is not ended), then it finds and downloads the update by itself within a few minutes and asks the employee to restart.'
+        : 'The tracker downloads the newest version now and shows the employee a restart prompt. It restarts by itself after 5 minutes, and a running shift is not ended.'}
+      confirmLabel={forceUpdate.command === 'restart' ? 'Restart & update' : 'Update now'}
+    />
     <ConfirmDialog
       isOpen={confirmRestart}
       onClose={() => setConfirmRestart(false)}

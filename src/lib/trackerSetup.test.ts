@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { isMobileDevice, latestVersionIfBehind, TRACKER_DOWNLOAD_MACS, TRACKER_LATEST_EXTENSION_VERSION, TRACKER_LATEST_VERSION, TRACKER_MIN_VERSION } from './trackerSetup';
+import { forceUpdateAction, isMobileDevice, latestVersionIfBehind, TRACKER_DOWNLOAD_MACS, TRACKER_LATEST_EXTENSION_VERSION, TRACKER_LATEST_VERSION, TRACKER_MIN_VERSION } from './trackerSetup';
 
 type Env = { ua: string; platform?: string; touch?: number; coarse?: boolean; hover?: boolean; capacitor?: boolean };
 
@@ -90,5 +90,23 @@ describe('latestVersionIfBehind', () => {
     expect(TRACKER_DOWNLOAD_MACS.map(m => m.url.split('/').pop())).toEqual(['DelCargo_Tracker_Setup.dmg', 'DelCargo_Tracker_Setup-Intel.dmg']);
     for (const mac of TRACKER_DOWNLOAD_MACS) expect(workflow).toContain(String(mac.url.split('/').pop()));
     expect(workflow).toContain('macos-15-intel'); // the Intel build exists
+  });
+});
+
+describe('forceUpdateAction', () => {
+  it('sends the update command to a tracker that understands it (v31+) once a newer release exists', () => {
+    expect(forceUpdateAction('31', undefined, '32').command).toBe('update');
+    expect(forceUpdateAction('31', undefined, '31').command).toBeNull(); // nothing newer to install
+  });
+  it('restarts an older tracker so it finds the update itself', () => {
+    expect(forceUpdateAction('30').command).toBe('restart');
+    expect(forceUpdateAction('25').command).toBe('restart');
+  });
+  it('can do nothing for trackers that cannot take remote commands, are unknown, are Chromebooks, or are current', () => {
+    expect(forceUpdateAction('24').command).toBeNull();
+    expect(forceUpdateAction(undefined).command).toBeNull();
+    expect(forceUpdateAction('29', 'Chromebook / Chrome OS').command).toBeNull();
+    expect(forceUpdateAction(TRACKER_LATEST_VERSION).command).toBeNull();
+    for (const v of ['24', undefined, TRACKER_LATEST_VERSION]) expect(forceUpdateAction(v).reason).toBeTruthy();
   });
 });

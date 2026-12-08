@@ -144,7 +144,7 @@ LOG_FILE = os.path.join(LOG_DIR, "tracker.log")
 # app's own check makes the absence from that log, so an absence can never exist without the logged inactivity behind it.
 # v26 (2026-11-10): the tracker no longer reads or shows any pay (the 37-minute popup and notices carry no amount); the inactivity absence
 # now also tells the employee, HR and Admin; idle time is reported only for the part inside the open shift. Compatible with v25.
-APP_VERSION = "31"  # Bumped 30 -> 31 (2026-12-07): a failed capture's reason now stays (dashboard, status card, Run Diagnostics) until a capture succeeds, instead of being wiped on the next 30s poll; failed captures retry after 90s, not a full interval; a screenshot whose upload fails is kept on disk and sent later with its original time; repeated network lines no longer flood the log. Compatible with v24. Earlier: 29 -> 30 (2026-12-01): reports missing macOS permissions (heartbeat + ping reply, so the dashboard can refuse Start Shift) and shows a lasting "Screen Recording is OFF" card + popup instead of a vanishing one. Compatible with v24: MIN_SUPPORTED_VERSION / TRACKER_MIN_VERSION stay at 24. Earlier: 28 -> 29. Earlier: 27 -> 28. Earlier: 26 -> 27, 25 -> 26. Earlier: 24 -> 25 (2026-10-14). Fully compatible with v24, so
+APP_VERSION = "31"  # Bumped 30 -> 31 (2026-12-07): a failed capture's reason now stays (dashboard, status card, Run Diagnostics) until a capture succeeds, instead of being wiped on the next 30s poll; failed captures retry after 90s, not a full interval; a screenshot whose upload fails is kept on disk and sent later with its original time; repeated network lines no longer flood the log. The minimum supported version is now 30 (was 24). Earlier: 29 -> 30 (2026-12-01): reports missing macOS permissions (heartbeat + ping reply, so the dashboard can refuse Start Shift) and shows a lasting "Screen Recording is OFF" card + popup instead of a vanishing one. Compatible with v24: MIN_SUPPORTED_VERSION / TRACKER_MIN_VERSION stay at 24. Earlier: 28 -> 29. Earlier: 27 -> 28. Earlier: 26 -> 27, 25 -> 26. Earlier: 24 -> 25 (2026-10-14). Fully compatible with v24, so
 # MIN_SUPPORTED_VERSION / TRACKER_MIN_VERSION are NOT bumped (soft rollout).
 #   Lighter server load: realtime subscription scoped to this employee's own
 #   hr_tracker_signals row; cached row id (heartbeat = 2 requests, not 3); idle
@@ -238,7 +238,7 @@ SCREEN_PERMISSION_HELP = (
     "(a switch that already looks ON can belong to an older copy of the app).\n"
     "3. Quit DelCargo Tracker completely and open it again. This warning goes away once it works."
 )
-MIN_SUPPORTED_VERSION = "24"
+MIN_SUPPORTED_VERSION = "30"  # 24 -> 30 (2026-12-08): keep in step with TRACKER_MIN_VERSION in src/lib/trackerSetup.ts
 GITHUB_REPO = "Faheem-ud-darain/HR-Web-App"
 GITHUB_LATEST_RELEASE_API = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
 GITHUB_RELEASES_PAGE = f"https://github.com/{GITHUB_REPO}/releases/latest"
@@ -2580,6 +2580,7 @@ class TrackerApp:
         # Background auto-update: independent of the tracking worker's own
         # stop_event (which is swapped on every reconnect).
         self._update_prompted = False
+        self._update_lock = threading.Lock()  # the hourly pass and a forced one never download at the same time
         threading.Thread(target=self._update_loop, daemon=True).start()
 
         self.root.after(500, self._tick)
@@ -2592,16 +2593,30 @@ class TrackerApp:
         time.sleep(random.uniform(*UPDATE_FIRST_CHECK_DELAY_SECONDS))
         while True:
             try:
-                if not self._update_prompted:
-                    latest = check_for_update()
-                    if latest:
-                        staged = stage_update_download(latest)
-                        if staged:
-                            self._update_prompted = True
-                            self.root.after(0, lambda v=latest, f=staged: self._show_forced_update_dialog(v, f))
+                self._check_and_stage_update()
             except Exception as e:
                 print(f"[info] Background update check failed: {e}")
             time.sleep(UPDATE_CHECK_INTERVAL_SECONDS + random.uniform(0, 300))
+
+    def _check_and_stage_update(self):
+        """One update pass, used by the hourly loop and by HR's "Force Update": look for a newer release, download and verify it, then
+        show the restart prompt. Returns (latest_version_or_None, prompt_started). Does nothing while a prompt is already showing."""
+        if not self._update_lock.acquire(blocking=False):
+            return None, False  # another pass is already downloading
+        try:
+            if self._update_prompted:
+                return None, False
+            latest = check_for_update()
+            if not latest:
+                return None, False
+            staged = stage_update_download(latest)
+            if not staged:
+                return latest, False
+            self._update_prompted = True
+            self.root.after(0, lambda v=latest, f=staged: self._show_forced_update_dialog(v, f))
+            return latest, True
+        finally:
+            self._update_lock.release()
 
     def _show_forced_update_dialog(self, version, staged_path):
         """Mandatory restart prompt: no close button, always on top, and it
@@ -3260,14 +3275,9 @@ class TrackerApp:
         re-check its settings immediately (Reload Settings Now), instead of
         inferring from stale/ambiguous heartbeat fields alone.
 
-        Deliberately does NOT include a live-remote "install update now"
-        action: forcing an update mid-shift from a background thread would
-        mean tearing down and rebuilding this process's own Tk root, which
-        risks corrupting whatever screen the employee currently has open.
-        The existing startup-time _check_and_prompt_update() flow already
-        handles updates safely; a 'diagnostics' response reports whether
-        one is available so HR knows to ask the employee to restart, without
-        this agent trying to force it live."""
+        The 'update' command (v31+) does NOT tear anything down from a background thread: it runs the same check-download-prompt step as
+        the hourly background update (_check_and_stage_update), just now instead of at the next hourly pass. That step downloads and
+        verifies the installer, then shows the mandatory restart prompt on the main thread; the shift is never ended."""
         if not self.cfg:
             return
         employee_email = self.cfg.get("employee_email", "").strip().lower()
@@ -3320,6 +3330,20 @@ class TrackerApp:
             # re-claim this device's slot and refresh the heartbeat now.
             self.root.after(0, self._handle_reconnect)
             threading.Thread(target=clear_command, args=(self.cfg["url"], employee_email), daemon=True).start()
+        elif command_type == "update":
+            def update_worker():
+                clear_command(self.cfg["url"], employee_email)
+                try:
+                    latest, staged = self._check_and_stage_update()
+                except Exception as e:
+                    latest, staged = None, False
+                    print(f"[info] Forced update check failed: {e}")
+                print(f"[info] Forced update: latest={latest!r}, staged={staged}")
+                with self.state_lock:
+                    snapshot = dict(self.state)
+                snapshot["update_available_version"] = latest  # lets HR see the result in the next diagnostics
+                write_diagnostics(self.cfg["url"], employee_email, snapshot, self.cfg)
+            threading.Thread(target=update_worker, daemon=True).start()
         elif command_type == "restart":
             def restart_worker():
                 # Clear the command FIRST so the fresh process can't act on it too.

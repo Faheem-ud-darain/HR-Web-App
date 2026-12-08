@@ -61,7 +61,9 @@ export const TRACKER_DOWNLOAD_CHROMEOS_URL = '/Delcargo_Chromebook_Tracker.zip';
 // keys per employee onto one hr_tracker_signals row per employee — a hard
 // breaking change with no dual-write transition period, so every agent
 // below v24 must be forced to update rather than soft-rolled-out.
-export const TRACKER_MIN_VERSION = '24';
+// Bumped 24 -> 30 (2026-12-08, explicit request): v30 is the first build that reports missing macOS permissions, which lets the portal
+// refuse Start Shift when a Mac is not allowed to record the screen. Anything older cannot report that, so it must update.
+export const TRACKER_MIN_VERSION = '30';
 
 // The newest build of each tracker that has been released. Unlike TRACKER_MIN_VERSION this blocks nobody: it only lets the Tracker Health
 // page say who has not updated yet. Move it with each release (desktop agent: APP_VERSION in tracker-agent/agent_gui.py; Chromebook:
@@ -115,6 +117,27 @@ const isOlder = (a: string, b: string): boolean => {
   }
   return false;
 };
+
+// First desktop build that understands the "update" command (download and prompt now), and the first that understands any remote
+// command at all ("restart" and "reconnect", v25). Older builds ignore commands they do not know.
+export const TRACKER_FORCE_UPDATE_MIN_VERSION = '31';
+export const TRACKER_REMOTE_COMMANDS_MIN_VERSION = '25';
+
+/**
+ * What the "Force Update" button should send to this tracker, and what will actually happen:
+ * - 'update'  : the tracker (v31+) checks for the newest release now, downloads it and shows its restart prompt.
+ * - 'restart' : an older tracker (v25-v30) cannot be told to update, but it reopens and, a few minutes later, finds the update
+ *               itself (its own startup check), then shows the same prompt.
+ * - null      : nothing can be done remotely: an unknown version, a build older than v25, a Chromebook (the extension updates
+ *               through Chrome), or a tracker that is already on the newest version.
+ */
+export function forceUpdateAction(agentVersion: string | undefined, deviceLabel?: string, latest: string = TRACKER_LATEST_VERSION): { command: 'update' | 'restart' | null; reason?: string } {
+  if (!agentVersion) return { command: null, reason: 'This tracker has not reported its version, so it may be too old to take a remote command. Ask the employee to install the latest version.' };
+  if (deviceLabel === CHROMEBOOK_DEVICE_LABEL) return { command: null, reason: 'The Chromebook extension updates itself through Chrome.' };
+  if (!isOlder(agentVersion, latest)) return { command: null, reason: 'This tracker is already on the newest version.' };
+  if (isOlder(agentVersion, TRACKER_REMOTE_COMMANDS_MIN_VERSION)) return { command: null, reason: 'This tracker is too old to take remote commands. Ask the employee to install the latest version.' };
+  return { command: isOlder(agentVersion, TRACKER_FORCE_UPDATE_MIN_VERSION) ? 'restart' : 'update' };
+}
 
 /**
  * The newest version this tracker could be running, when it is running an older one; null when it is up to date. The Chromebook extension

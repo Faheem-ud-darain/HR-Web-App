@@ -145,6 +145,8 @@ export function TrackingView({ role }: TrackingViewProps) {
         diagnosticsStatus={admin.diagnosticsStatus}
         handleReloadSettingsNow={admin.handleReloadSettingsNow}
         handleTrackerAction={admin.handleTrackerAction}
+        agentVersion={admin.setupEmp ? heartbeatFor(admin.setupEmp.email)?.agentVersion : undefined}
+        deviceLabel={admin.setupEmp ? heartbeatFor(admin.setupEmp.email)?.deviceLabel : undefined}
         diagnosticsResult={admin.diagnosticsResult}
         copyDiagnosticsReport={admin.copyDiagnosticsReport}
         copiedDiagnostics={admin.copiedDiagnostics}
