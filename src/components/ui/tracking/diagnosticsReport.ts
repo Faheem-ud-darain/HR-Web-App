@@ -19,8 +19,11 @@ export function formatDiagnosticsReport(emp: Profile, diag: TrackerDiagnostics, 
     line('Capture interval', `${diag.intervalMinutes ?? '—'} min`),
     line('Consecutive capture failures', String(diag.consecutiveCaptureFailures ?? 0)),
     line('Last capture', diag.lastCaptureAt ? `${formatDateTimeNY(diag.lastCaptureAt)} (${diag.lastCaptureAt})` : 'never'),
-    line('Last error', diag.lastError || 'none'),
+    line('Last error', diag.lastError ? `${diag.lastError}${diag.lastErrorAt ? ` (since ${formatDateTimeNY(diag.lastErrorAt)})` : ''}` : 'none'),
     line('Update available', diag.updateAvailableVersion ? `v${diag.updateAvailableVersion}` : 'no'),
+    ...(diag.errorHistory?.length
+      ? ['', 'Recent errors (oldest first):', ...diag.errorHistory.map(e => `${formatDateTimeNY(e.at)} — ${e.kind}: ${e.message}`)]
+      : []),
     ...(diag.logTail ? ['', 'Recent tracker log:', diag.logTail.trimEnd()] : []),
   ].join('\n');
 }

@@ -63,6 +63,7 @@ export function hasStaleTrackerToken(hb: TrackerHeartbeat | null): boolean {
  *                    generic captureEnabled===false→'idle' case below,
  *                    since otherwise this looked identical to "not on
  *                    shift" and silently hid a real problem from HR.
+ * - 'last_shift_failed' — off shift, but 3+ captures failed and none has succeeded since.
  * - 'failing'     — 3+ consecutive capture/upload failures (not lock- or
  *                    token-related — e.g. permission revoked, disk full,
  *                    a genuine screen-grab/OS API error, persistent network
@@ -74,7 +75,14 @@ export function getCaptureHealth(hb: TrackerHeartbeat | null): { status: Capture
   if (!hb) return { status: 'unknown' };
   if (hb.isLocked) return { status: 'locked', detail: hb.lastCaptureError || 'Screen is locked' };
   if (hasStaleTrackerToken(hb)) return { status: 'stale_token', detail: hb.lastCaptureError || undefined };
-  if (hb.captureEnabled === false) return { status: 'idle' };
+  if (hb.captureEnabled === false) {
+    // Not on shift now, but the last captures failed and none has worked since (the count only resets on a successful capture).
+    // Showing plain "idle" here hid a whole shift of missing screenshots the moment the employee clocked out.
+    if ((hb.consecutiveCaptureFailures ?? 0) >= 3) {
+      return { status: 'last_shift_failed', detail: hb.lastCaptureError || 'Screenshot capture was failing and has not worked since' };
+    }
+    return { status: 'idle' };
+  }
   if (hb.captureEnabled === undefined) return { status: 'unknown' };
   if ((hb.consecutiveCaptureFailures ?? 0) >= 3) {
     return { status: 'failing', detail: hb.lastCaptureError || 'Screenshot capture is failing' };
