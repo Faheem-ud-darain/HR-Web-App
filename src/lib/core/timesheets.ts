@@ -26,7 +26,7 @@ const STALE_TOKEN_ERROR_MARKER = 'Setup token not recognized';
 // predates that field still reports the macOS refusal in its last capture error, so that text counts too.
 // The tracker REPORTS every permission it can see is missing; this list says which ones do NOT stop a shift. Anything else it ever
 // reports blocks by default. Change it here (a web deploy), never in the tracker.
-export const NON_BLOCKING_TRACKER_PERMISSIONS: string[] = ['accessibility'];
+export const NON_BLOCKING_TRACKER_PERMISSIONS: string[] = [];
 export const TRACKER_PERMISSION_LABELS: Record<string, string> = { screen_recording: 'Screen Recording', accessibility: 'Accessibility' };
 
 /** The reported permissions that stop a shift from starting. */

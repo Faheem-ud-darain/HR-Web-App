@@ -60,8 +60,8 @@ describe('shiftStartBlock: missing permissions', () => {
 });
 
 describe('shiftStartBlock: which missing permissions block', () => {
-  it('does not block on Accessibility alone (the tracker reports it but does not need it)', () => {
-    expect(shiftStartBlock({ ...base, missingPermissions: ['accessibility'], heartbeat: hb({ missingPermissions: ['accessibility'] }) })).toBeNull();
+  it('blocks on Accessibility alone (keyboard activity cannot be read without it)', () => {
+    expect(shiftStartBlock({ ...base, missingPermissions: ['accessibility'], heartbeat: hb({ missingPermissions: ['accessibility'] }) })).toBe('tracker_permission');
   });
   it('blocks on Screen Recording even when Accessibility is also reported', () => {
     expect(shiftStartBlock({ ...base, missingPermissions: ['accessibility', 'screen_recording'] })).toBe('tracker_permission');
