@@ -305,7 +305,7 @@ export interface TrackerStopCommand {
 
 export interface TrackerCommand {
   employeeEmail: string;
-  type: 'diagnostics' | 'reload_settings' | 'reconnect' | 'restart';
+  type: 'diagnostics' | 'reload_settings' | 'reconnect' | 'restart' | 'update';
   issuedAt: string; // ISO — agent ignores commands older than ~60s
 }
 

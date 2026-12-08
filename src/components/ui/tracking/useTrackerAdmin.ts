@@ -106,7 +106,7 @@ export function useTrackerAdmin({ role, settingsList, refetchSettings, refetchHe
   };
 
   // Remote fixes (v25+ trackers; older builds ignore them). Restart relaunches the app without ending the shift.
-  const handleTrackerAction = async (email: string, type: 'reconnect' | 'restart') => {
+  const handleTrackerAction = async (email: string, type: 'reconnect' | 'restart' | 'update') => {
     await hrActions.writeTrackerCommand(email, type);
   };
 

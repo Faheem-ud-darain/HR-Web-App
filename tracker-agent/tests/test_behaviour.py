@@ -369,3 +369,55 @@ def test_connecting_a_different_account_drops_the_old_errors_but_a_reconnect_kee
     app.state.update(capture_error="again", error_history=[{"m": 2}])
     agent.TrackerApp._on_connected(app)  # same account: kept
     assert app.state["capture_error"] == "again" and app.state["error_history"] == [{"m": 2}]
+
+
+def _update_app(agent, prompted=False):
+    import threading
+    from types import SimpleNamespace
+    shown = []
+    root = SimpleNamespace(after=lambda ms, fn: shown.append(fn))
+    app = SimpleNamespace(_update_prompted=prompted, _update_lock=threading.Lock(), root=root,
+                          _show_forced_update_dialog=lambda v, f: shown.append((v, f)))
+    return app, shown
+
+
+def test_forced_update_downloads_and_shows_the_restart_prompt(agent, monkeypatch):
+    app, shown = _update_app(agent)
+    monkeypatch.setattr(agent, "check_for_update", lambda: "32")
+    monkeypatch.setattr(agent, "stage_update_download", lambda v: "/tmp/installer")
+    assert agent.TrackerApp._check_and_stage_update(app) == ("32", True)
+    assert app._update_prompted is True and len(shown) == 1
+    shown[0]()  # the prompt is scheduled on the main thread, never started from the worker thread
+    assert shown[-1] == ("32", "/tmp/installer")
+
+
+def test_forced_update_does_nothing_when_up_to_date_or_already_prompting_or_download_failed(agent, monkeypatch):
+    app, shown = _update_app(agent)
+    monkeypatch.setattr(agent, "check_for_update", lambda: None)
+    assert agent.TrackerApp._check_and_stage_update(app) == (None, False)
+    monkeypatch.setattr(agent, "check_for_update", lambda: "32")
+    monkeypatch.setattr(agent, "stage_update_download", lambda v: None)
+    assert agent.TrackerApp._check_and_stage_update(app) == ("32", False) and app._update_prompted is False
+    busy, _ = _update_app(agent, prompted=True)
+    assert agent.TrackerApp._check_and_stage_update(busy) == (None, False)
+    locked, _ = _update_app(agent)
+    locked._update_lock.acquire()
+    assert agent.TrackerApp._check_and_stage_update(locked) == (None, False)  # another pass is mid-download
+    assert not shown
+
+
+def test_the_update_command_is_handled_and_answers_with_diagnostics(agent, monkeypatch):
+    import threading
+    from types import SimpleNamespace
+    cleared, wrote = [], {}
+    monkeypatch.setattr(agent, "clear_command", lambda *a: cleared.append(a))
+    monkeypatch.setattr(agent, "write_diagnostics", lambda base, email, snap, cfg: wrote.update(snap=snap))
+    done = threading.Event()
+    app = SimpleNamespace(cfg={"employee_email": "a@b.c", "url": "http://pb"}, state_lock=threading.Lock(), state={"enabled": True},
+                          _check_and_stage_update=lambda: ("32", True))
+    real = agent.write_diagnostics
+    monkeypatch.setattr(agent, "write_diagnostics", lambda *a: (real(*a), done.set()))
+    cmd = {"employeeEmail": "a@b.c", "type": "update", "issuedAt": datetime.now(timezone.utc).isoformat()}
+    agent.TrackerApp._handle_command(app, cmd)
+    assert done.wait(3)
+    assert cleared and wrote["snap"]["update_available_version"] == "32"
