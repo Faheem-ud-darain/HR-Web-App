@@ -128,7 +128,7 @@ export function attendanceDay(
         started: `${time(t.clockIn)} New York time`,
         ended: t.clockOut ? `${time(t.clockOut)} New York time` : 'still open',
         length: minutesText(elapsedMinutes(t.clockIn, t.clockOut, now)),
-        ...(idleEnd ? { ended_by: 'the tracker, after 37 minutes of continuous inactivity (an absence was recorded)' } : {}),
+        ...(idleEnd ? { ended_by: 'the tracker, after 37 minutes of continuous inactivity (an absence was recorded unless the full day was already complete)' } : {}),
       };
     }),
     total_worked: minutesText(total),
