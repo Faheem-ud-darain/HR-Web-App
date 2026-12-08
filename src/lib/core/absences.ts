@@ -7,11 +7,28 @@ import { getWeekdaysInMonth, isWeekday, localShiftDate, addDays, eachDay } from 
 import { getLeaveRange, isApprovedLeaveOnDate } from './leaves';
 import { secondsInsideShifts } from './inactivity';
 import { elapsedMs, msToMinutes } from './timesheets';
-import { absenceFloorMinutes, hoursText } from './workDay';
+import { absenceFloorMinutes, hoursText, requiredDayMinutes } from './workDay';
 
-// A single continuous mouse-inactivity run this long (37 min) during a
-// shift flags the whole day as 'inactivity' — same penalty as no-show.
+// A single continuous inactivity run this long (37 min, no keyboard or mouse) during a
+// shift flags the whole day as 'inactivity' — same penalty as no-show. Only the time BEFORE the person has completed their full day
+// counts (see fullDayCompletedAt): once the day's required hours are done, idle time can no longer make the day an absence.
 export const INACTIVITY_THRESHOLD_SECONDS = 37 * 60;
+
+/** The instant, in ms, at which these shifts add up to a full day (8 hours, or 5 for part-time); undefined while they never do. An
+ *  open shift runs until `nowMs`. Idle time after this instant does not count toward an inactivity absence. */
+export function fullDayCompletedAt(shifts: { clockIn: string; clockOut?: string | null }[], requiredMinutes: number, nowMs: number): number | undefined {
+  const spans = shifts
+    .map(t => ({ start: Date.parse(t.clockIn), end: t.clockOut ? Date.parse(t.clockOut) : nowMs }))
+    .filter(x => Number.isFinite(x.start) && Number.isFinite(x.end) && x.end > x.start)
+    .sort((a, b) => a.start - b.start);
+  let left = requiredMinutes * 60000;
+  for (const sp of spans) {
+    const len = sp.end - sp.start;
+    if (len >= left) return sp.start + left;
+    left -= len;
+  }
+  return undefined;
+}
 // A day marked absent costs this many days' pay.
 export const ABSENCE_PENALTY_DAYS = 2;
 /** Absence records of people who still have a profile. A removed employee's leftover records are not shown or counted: with no profile there is no salary to charge, and the page used to fall back to the amount stored on the record. */
@@ -231,6 +248,20 @@ export function detectAbsences(input: {
       ? emp.joinedDate.slice(0, 10)
       : '';
 
+    // When each day's shifts, added up, reach a full day. Only idle time before that instant can make the day an absence.
+    const shiftsByDate = new Map<string, TimesheetEntry[]>();
+    for (const t of empTimesheets) {
+      const d = new Date(t.clockIn);
+      if (isNaN(d.getTime())) continue;
+      const key = getNYDateString(d);
+      shiftsByDate.set(key, [...(shiftsByDate.get(key) || []), t]);
+    }
+    const fullDayAt = new Map<string, number>();
+    for (const [date, list] of shiftsByDate) {
+      const at = fullDayCompletedAt(list, requiredDayMinutes(emp), now.getTime());
+      if (at !== undefined) fullDayAt.set(date, at);
+    }
+
     const shiftDatesWithShift = new Set<string>();
     const shiftDatesWithTotalMs = new Map<string, number>();
     const shiftDatesWithMaxSingleInactivity = new Map<string, number>();
@@ -269,7 +300,12 @@ export function detectAbsences(input: {
       // not by summing up multiple smaller inactive periods across the shift.
       // Only the part of a stretch that sits inside THIS shift counts: a log the tracker saved late, or that started before the shift or
       // ran past its end, must not flag the day for time the person was not on a shift.
-      const thisShift = [{ clockIn: t.clockIn, clockOut: t.clockOut }];
+      // The shift only counts up to the moment the day's required hours were completed: a stretch that began after that (or the part of
+      // one that runs past it) is the person's own time, not a shortfall.
+      const completedAt = fullDayAt.get(shiftDate);
+      const shiftEndMs = t.clockOut ? Date.parse(t.clockOut) : now.getTime();
+      const countedEndMs = completedAt !== undefined && Number.isFinite(shiftEndMs) ? Math.min(shiftEndMs, completedAt) : shiftEndMs;
+      const thisShift = [{ clockIn: t.clockIn, clockOut: Number.isFinite(countedEndMs) ? new Date(countedEndMs).toISOString() : t.clockOut }];
       let maxSingleInactiveSecs = 0;
       for (const l of empInactivity) {
         const inside = secondsInsideShifts(l, thisShift, now.getTime());
