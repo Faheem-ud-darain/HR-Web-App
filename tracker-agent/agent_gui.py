@@ -344,9 +344,19 @@ def _short_error(msg) -> str:
 
 
 CAPTURE_RETRY_SECONDS = 90.0  # how soon to retry after a failed capture instead of waiting out the whole interval
+SETUP_TOKEN_ERROR = "Setup token not recognized"  # the web dashboard looks for this exact text (hasStaleTrackerToken)
 ERROR_HISTORY_MAX = 20  # recent errors kept in memory and sent with Run Diagnostics
 ERROR_KEEP_LEN = 400  # long enough for the whole permission message, short enough for the heartbeat
 _throttle_last = {}
+
+
+def _current_error(state):
+    """The one error to report to the dashboard. A rejected setup code wins: the dashboard turns it into "Reconnect Required", and a
+    lasting capture error must not hide it. Otherwise the lasting capture error, then the latest connection error."""
+    last = state.get("last_error") or ""
+    if SETUP_TOKEN_ERROR in last:
+        return last
+    return state.get("capture_error") or last or None
 
 
 def _log_throttled(key, message, every_seconds=600.0):
@@ -1330,7 +1340,7 @@ def write_diagnostics(base_url, employee_email, state_snapshot, cfg):
         "enabledByHr": bool(state_snapshot.get("enabled_by_hr")),
         "shiftActive": bool(state_snapshot.get("shift_active")),
         "isLocked": bool(state_snapshot.get("is_locked")),
-        "lastError": state_snapshot.get("capture_error") or state_snapshot.get("last_error"),
+        "lastError": _current_error(state_snapshot),
         "lastErrorAt": state_snapshot.get("capture_error_at"),
         "errorHistory": list(state_snapshot.get("error_history") or []),
         "lastCaptureAt": state_snapshot.get("last_capture"),
@@ -1785,55 +1795,84 @@ def _drop_pending_screenshot(name):
             pass
 
 
-def park_screenshot(employee_email, webp_bytes, width, height, captured_at, device_id=None, device_label=None):
-    """Keeps a screenshot that could not be uploaded. Returns True if it was saved."""
+def _reconcile_pending_screenshots():
+    """Removes picture files that have no details file next to them (a write cut short by a quit or update), so they cannot pile up past
+    the cap. Call with the lock held."""
+    try:
+        names = set(_pending_screenshot_names())
+        for n in os.listdir(PENDING_SCREENSHOT_DIR):
+            if n.endswith(".webp") and n[:-5] not in names:
+                _drop_pending_screenshot(n[:-5])
+    except Exception:
+        pass
+
+
+def park_screenshot(employee_email, webp_bytes, width, height, captured_at, device_id=None, device_label=None, server_url=None):
+    """Keeps a screenshot that could not be uploaded. Returns True if it was saved. `server_url` is stored with it so it can only ever
+    be sent back to the same server and employee."""
+    name = None
     try:
         with _pending_screenshots_lock:
             os.makedirs(PENDING_SCREENSHOT_DIR, exist_ok=True)
+            _reconcile_pending_screenshots()
             name = f"{int(time.time() * 1000)}_{uuid.uuid4().hex[:6]}"
             with open(os.path.join(PENDING_SCREENSHOT_DIR, name + ".webp"), "wb") as f:
                 f.write(webp_bytes)
             with open(os.path.join(PENDING_SCREENSHOT_DIR, name + ".json"), "w", encoding="utf-8") as f:
-                json.dump({"email": employee_email, "width": width, "height": height, "captured_at": captured_at,
-                           "device_id": device_id, "device_label": device_label}, f)
+                json.dump({"email": employee_email, "server": (server_url or "").rstrip("/"), "width": width, "height": height,
+                           "captured_at": captured_at, "device_id": device_id, "device_label": device_label}, f)
             for old in _pending_screenshot_names()[:-PENDING_SCREENSHOT_MAX]:
                 _drop_pending_screenshot(old)
         return True
     except Exception as e:
+        if name:
+            _drop_pending_screenshot(name)  # never leave half a pair behind
         print(f"[warn] Couldn't save a screenshot for later: {e}")
         return False
 
 
 def flush_pending_screenshots(cfg, employee_email, limit=5):
     """Sends parked screenshots (oldest first, at most `limit` per call so a backlog never holds the worker up). Stops at the
-    first failure, since the server is probably unreachable again. Returns how many were delivered."""
+    first failure, since the server is probably unreachable again. Returns how many were delivered. Skips quietly if another call is
+    already flushing."""
+    if not _pending_screenshots_lock.acquire(blocking=False):
+        return 0
     sent = 0
-    with _pending_screenshots_lock:
+    try:
+        _reconcile_pending_screenshots()
+        server = (cfg.get("url") or "").rstrip("/")
         for name in _pending_screenshot_names():
             if sent >= limit:
                 break
             try:
                 with open(os.path.join(PENDING_SCREENSHOT_DIR, name + ".json"), "r", encoding="utf-8") as f:
                     meta = json.load(f)
-                with open(os.path.join(PENDING_SCREENSHOT_DIR, name + ".webp"), "rb") as f:
-                    data = f.read()
                 captured = datetime.fromisoformat(meta["captured_at"])
             except Exception:
                 _drop_pending_screenshot(name)  # unreadable: nothing to send
                 continue
-            if (meta.get("email") or "").strip().lower() != (employee_email or "").strip().lower():
-                continue  # parked under a different account: leave it, never send it as this employee
+            # Expired ones go first, whoever they belong to, so another account's leftovers cannot sit on disk forever.
             if (datetime.now(timezone.utc) - captured).total_seconds() > PENDING_SCREENSHOT_MAX_AGE_SECONDS:
                 _drop_pending_screenshot(name)
                 continue
+            # Only ever sent back to the same employee on the same server (a changed token for the same pair is fine).
+            if (meta.get("email") or "").strip().lower() != (employee_email or "").strip().lower() or (meta.get("server") or "") != server:
+                continue
             try:
+                with open(os.path.join(PENDING_SCREENSHOT_DIR, name + ".webp"), "rb") as f:
+                    data = f.read()
                 upload_screenshot(cfg["url"], employee_email, data, meta.get("width"), meta.get("height"),
                                   device_id=meta.get("device_id"), device_label=meta.get("device_label"),
                                   agent_token=cfg.get("token"), captured_at=meta["captured_at"])
+            except FileNotFoundError:
+                _drop_pending_screenshot(name)
+                continue
             except Exception:
                 break
             _drop_pending_screenshot(name)
             sent += 1
+    finally:
+        _pending_screenshots_lock.release()
     return sent
 
 
@@ -2856,8 +2895,17 @@ class TrackerApp:
         threading.Thread(target=worker, daemon=True).start()
 
     def _on_connected(self):
+        new_email = self.cfg.get("employee_email", "")
+        with self.state_lock:
+            if (self.state.get("employee_email") or "").strip().lower() != new_email.strip().lower():
+                # A different account: never carry the previous one's errors, history or capture results into it. A reconnect of the
+                # same account keeps them.
+                for key in ("capture_error", "capture_error_at", "error_history", "last_capture"):
+                    self.state.pop(key, None)
+                self.state["last_capture"] = None
+                self.state["consecutive_capture_failures"] = 0
         self.state["connected"] = True
-        self.state["employee_email"] = self.cfg.get("employee_email", "")
+        self.state["employee_email"] = new_email
         self._build_dashboard()
         self._start_worker()
 
@@ -3097,7 +3145,7 @@ class TrackerApp:
         with self.state_lock:
             return {
                 "lastCaptureAt": self.state.get("last_capture"),
-                "lastCaptureError": self.state.get("capture_error") or self.state.get("last_error"),
+                "lastCaptureError": _current_error(self.state),
                 "isLocked": bool(self.state.get("is_locked", False)),
                 "consecutiveCaptureFailures": self.state.get("consecutive_capture_failures", 0),
                 "captureEnabled": bool(self.state.get("enabled", False)),
@@ -3354,7 +3402,7 @@ class TrackerApp:
             if settings is None:
                 with self.state_lock:
                     self.state["enabled"] = False
-                    self.state["last_error"] = "Setup token not recognized — ask HR/Admin to check your setup."
+                    self.state["last_error"] = SETUP_TOKEN_ERROR + " — ask HR/Admin to check your setup."
                 stop_event.wait(SETTINGS_POLL_SECONDS)
                 continue
 
@@ -3457,7 +3505,7 @@ class TrackerApp:
                                 threading.Thread(target=flush_pending_screenshots, args=(cfg, settings.get("employeeEmail")), daemon=True).start()
                         except Exception as e:
                             kept = park_screenshot(settings.get("employeeEmail"), webp_bytes, w, h, captured_at,
-                                                   device_id=cfg.get("device_id"), device_label=cfg.get("device_label"))
+                                                   device_id=cfg.get("device_id"), device_label=cfg.get("device_label"), server_url=cfg.get("url"))
                             with self.state_lock:
                                 self.state["consecutive_capture_failures"] = self.state.get("consecutive_capture_failures", 0) + 1
                             self._note_error("Screenshot upload failed", f"{e}" + (" (kept; will be sent when the connection is back)" if kept else ""), sticky=True)
@@ -3469,6 +3517,10 @@ class TrackerApp:
                 # previous shift after the employee unlocks and clocks out.
                 with self.state_lock:
                     self.state["is_locked"] = False
+                # Off shift nothing is captured, but a screenshot parked at the end of the last shift still has to go out once the
+                # connection is back, long before the next shift (it expires after 6 hours). Bounded and non-overlapping.
+                if _pending_screenshot_names():
+                    threading.Thread(target=flush_pending_screenshots, args=(cfg, settings.get("employeeEmail")), daemon=True).start()
 
             # +/-5s jitter on the steady-state interval too, so repeated
             # captures don't resettle into lockstep with any other device
@@ -3899,8 +3951,9 @@ class TrackerApp:
             history.append({"at": now, "kind": kind, "message": text})
             del history[:-ERROR_HISTORY_MAX]
             if sticky:
+                if self.state.get("capture_error") != text or not self.state.get("capture_error_at"):
+                    self.state["capture_error_at"] = now  # when THIS error first appeared; a repeat of it keeps the old time
                 self.state["capture_error"] = text
-                self.state["capture_error_at"] = now
         if sticky:
             print(f"[warn] {kind}: {text}")
         else:

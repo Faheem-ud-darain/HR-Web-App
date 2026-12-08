@@ -272,7 +272,7 @@ def _parking(agent, tmp_path, monkeypatch):
 def test_a_screenshot_that_could_not_upload_is_kept_and_sent_later_with_its_original_time(agent, tmp_path, monkeypatch):
     _parking(agent, tmp_path, monkeypatch)
     taken = (datetime.now(timezone.utc) - timedelta(minutes=20)).isoformat()
-    assert agent.park_screenshot("a@b.c", b"img", 10, 5, taken, device_id="d", device_label="Mac") is True
+    assert agent.park_screenshot("a@b.c", b"img", 10, 5, taken, device_id="d", device_label="Mac", server_url="http://pb") is True
     sent = []
     monkeypatch.setattr(agent, "upload_screenshot", lambda base, email, data, w, h, **kw: sent.append((email, data, w, h, kw["captured_at"])))
     assert agent.flush_pending_screenshots({"url": "http://pb", "token": "t"}, "a@b.c") == 1
@@ -284,12 +284,12 @@ def test_flush_stops_at_the_first_failure_and_keeps_the_rest(agent, tmp_path, mo
     _parking(agent, tmp_path, monkeypatch)
     now = datetime.now(timezone.utc).isoformat()
     for _ in range(3):
-        agent.park_screenshot("a@b.c", b"x", 1, 1, now)
+        agent.park_screenshot("a@b.c", b"x", 1, 1, now, server_url="http://pb")
 
     def down(*a, **k):
         raise OSError("offline")
     monkeypatch.setattr(agent, "upload_screenshot", down)
-    assert agent.flush_pending_screenshots({"url": "u"}, "a@b.c") == 0
+    assert agent.flush_pending_screenshots({"url": "http://pb"}, "a@b.c") == 0
     assert len(agent._pending_screenshot_names()) == 3
 
 
@@ -297,14 +297,75 @@ def test_parked_screenshots_are_capped_and_never_sent_for_another_account_or_whe
     _parking(agent, tmp_path, monkeypatch)
     now = datetime.now(timezone.utc).isoformat()
     for _ in range(agent.PENDING_SCREENSHOT_MAX + 4):
-        agent.park_screenshot("a@b.c", b"x", 1, 1, now)
+        agent.park_screenshot("a@b.c", b"x", 1, 1, now, server_url="http://pb")
     assert len(agent._pending_screenshot_names()) == agent.PENDING_SCREENSHOT_MAX
     sent = []
     monkeypatch.setattr(agent, "upload_screenshot", lambda *a, **k: sent.append(1))
-    assert agent.flush_pending_screenshots({"url": "u"}, "someone-else@b.c") == 0 and not sent  # left alone, not sent as them
+    assert agent.flush_pending_screenshots({"url": "http://pb"}, "someone-else@b.c") == 0 and not sent  # left alone, not sent as them
     old = (datetime.now(timezone.utc) - timedelta(hours=7)).isoformat()
     for n in agent._pending_screenshot_names():
         agent._drop_pending_screenshot(n)
-    agent.park_screenshot("a@b.c", b"x", 1, 1, old)
-    assert agent.flush_pending_screenshots({"url": "u"}, "a@b.c") == 0 and not sent
+    agent.park_screenshot("a@b.c", b"x", 1, 1, old, server_url="http://pb")
+    assert agent.flush_pending_screenshots({"url": "http://pb"}, "a@b.c") == 0 and not sent
     assert agent._pending_screenshot_names() == []  # too old: dropped, not sent
+
+
+def test_a_screenshot_is_only_sent_to_the_same_server_and_employee_and_expired_ones_go_first(agent, tmp_path, monkeypatch):
+    _parking(agent, tmp_path, monkeypatch)
+    now = datetime.now(timezone.utc).isoformat()
+    old = (datetime.now(timezone.utc) - timedelta(hours=7)).isoformat()
+    agent.park_screenshot("a@b.c", b"x", 1, 1, now, server_url="http://old-server")
+    agent.park_screenshot("other@b.c", b"x", 1, 1, old, server_url="http://pb")  # expired, and another account's
+    sent = []
+    monkeypatch.setattr(agent, "upload_screenshot", lambda *a, **k: sent.append(1))
+    assert agent.flush_pending_screenshots({"url": "http://pb/", "token": "rotated"}, "a@b.c") == 0 and not sent  # other server: not sent
+    assert len(agent._pending_screenshot_names()) == 1  # the expired one of the other account is gone; the other-server one waits
+    assert agent.flush_pending_screenshots({"url": "http://old-server", "token": "t"}, "a@b.c") == 1  # same server and employee, new token
+
+
+def test_a_picture_with_no_details_file_is_cleaned_up(agent, tmp_path, monkeypatch):
+    _parking(agent, tmp_path, monkeypatch)
+    agent.park_screenshot("a@b.c", b"x", 1, 1, datetime.now(timezone.utc).isoformat(), server_url="http://pb")
+    orphan = tmp_path / "pending_screenshots" / "123_abc.webp"
+    orphan.write_bytes(b"cut short")
+    agent.flush_pending_screenshots({"url": "http://pb"}, "someone@else.c")
+    assert not orphan.exists() and len(agent._pending_screenshot_names()) == 1  # the complete pair stays
+
+
+def test_parking_failure_leaves_no_half_pair(agent, tmp_path, monkeypatch):
+    _parking(agent, tmp_path, monkeypatch)
+    monkeypatch.setattr(agent.json, "dump", lambda *a, **k: (_ for _ in ()).throw(OSError("disk full")))
+    assert agent.park_screenshot("a@b.c", b"x", 1, 1, "2026-12-07T00:00:00+00:00", server_url="http://pb") is False
+    assert not list((tmp_path / "pending_screenshots").glob("*"))
+
+
+def test_a_continuing_error_keeps_its_start_time_and_a_different_one_restarts_it(agent):
+    app = _error_app(agent)
+    agent.TrackerApp._note_error(app, "Capture failed", "blocked", sticky=True)
+    first = app.state["capture_error_at"]
+    agent.TrackerApp._note_error(app, "Capture failed", "blocked", sticky=True)
+    assert app.state["capture_error_at"] == first
+    agent.TrackerApp._note_error(app, "Screenshot upload failed", "offline", sticky=True)
+    assert app.state["capture_error"] == "offline"
+    assert app.state["capture_error_at"] >= first
+
+
+def test_a_rejected_setup_code_is_not_hidden_by_an_older_capture_error(agent):
+    state = {"capture_error": "Screen capture blocked", "last_error": agent.SETUP_TOKEN_ERROR + " — ask HR"}
+    assert agent._current_error(state).startswith(agent.SETUP_TOKEN_ERROR)
+    assert agent._current_error({"capture_error": "Screen capture blocked", "last_error": None}) == "Screen capture blocked"
+    assert agent._current_error({}) is None
+
+
+def test_connecting_a_different_account_drops_the_old_errors_but_a_reconnect_keeps_them(agent):
+    import threading
+    from types import SimpleNamespace
+    app = SimpleNamespace(state_lock=threading.Lock(), cfg={"employee_email": "b@x.y"},
+                          state={"employee_email": "a@x.y", "capture_error": "boom", "capture_error_at": "t", "error_history": [{"m": 1}],
+                                 "consecutive_capture_failures": 4, "last_capture": "yesterday"},
+                          _build_dashboard=lambda: None, _start_worker=lambda: None)
+    agent.TrackerApp._on_connected(app)
+    assert "capture_error" not in app.state and "error_history" not in app.state and app.state["consecutive_capture_failures"] == 0
+    app.state.update(capture_error="again", error_history=[{"m": 2}])
+    agent.TrackerApp._on_connected(app)  # same account: kept
+    assert app.state["capture_error"] == "again" and app.state["error_history"] == [{"m": 2}]
