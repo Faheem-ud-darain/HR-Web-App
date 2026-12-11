@@ -203,7 +203,12 @@ export function isMobileDevice(): boolean {
   // plain Linux/desktop UA, so the checks above miss it. The tell is a touch-first device: the
   // primary pointer is coarse and nothing can hover. A touch Chromebook or Windows touch laptop
   // still has a fine, hover-capable primary pointer, so it is not caught here.
-  if (!/cros/i.test(ua) && (navigator.maxTouchPoints || 0) > 0 && typeof window.matchMedia === 'function') {
+  // A Windows UA is never an Android phone/tablet, and a 2-in-1 laptop in tablet mode reports the same touch-first pointer.
+  // Product decision (accepted trade-off): the browser gives no signal that tells a Windows tablet from a 2-in-1 laptop in
+  // tablet mode, so both pass as desktop. A Windows tablet can still only start a shift with the Windows tracker running and
+  // reporting (the tracker gates still apply), and a phone or iPad is still caught above. Wrongly blocking real laptops
+  // was the bigger problem.
+  if (!/cros|windows nt/i.test(ua) && (navigator.maxTouchPoints || 0) > 0 && typeof window.matchMedia === 'function') {
     try {
       if (window.matchMedia('(pointer: coarse)').matches && window.matchMedia('(hover: none)').matches) return true;
     } catch { /* matchMedia unavailable — fall through */ }
