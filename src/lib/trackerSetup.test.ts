@@ -44,6 +44,9 @@ describe('isMobileDevice (Pakistan manual shifts must never start from a phone o
     expect(isMobileDevice()).toBe(false);
     setEnv({ ua: 'Mozilla/5.0 (X11; CrOS x86_64 14541.0.0) Chrome/126', touch: 10, coarse: true, hover: false });
     expect(isMobileDevice()).toBe(false);
+    // 2-in-1 Windows laptop in tablet mode: touch-first pointer, but a Windows desktop UA
+    setEnv({ ua: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/126', touch: 10, coarse: true, hover: false });
+    expect(isMobileDevice()).toBe(false);
   });
 });
 
