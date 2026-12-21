@@ -39,7 +39,7 @@ import { downloadCsv } from '@/lib/csv';
 
 type TabKey = 'salaries' | 'settlements' | 'held' | 'past';
 type Filter = 'all' | 'unpaid' | 'paid' | 'look';
-type Pending = { kind: 'one'; record: PayrollRecord } | { kind: 'past'; record: PayrollRecord } | { kind: 'all' } | null;
+type Pending = { kind: 'one'; record: PayrollRecord } | { kind: 'past'; record: PayrollRecord } | { kind: 'pastAll'; month: string; records: PayrollRecord[] } | { kind: 'all' } | null;
 
 const GROUP_REGION: Record<PayrollGroup, 'Pakistan' | 'USA'> = { pakistan: 'Pakistan', usa: 'USA' };
 const GROUP_LABEL: Record<PayrollGroup, string> = { pakistan: 'Pakistan (PKR)', usa: 'USA (USD)' };
@@ -128,6 +128,12 @@ export function PayrollScreen({ role }: { role: 'hr' | 'admin' }) {
         setPayingId(action.record.employeeId);
         await payrollAdminAction({ action: 'recordPaid', employeeId: action.record.employeeId, month: action.record.month });
         setNotice(`${action.record.name} — ${monthLabel(action.record.month)} is now marked as paid.`);
+      } else if (action.kind === 'pastAll') {
+        // Same safe "only tick it off" action as the single button, once per unpaid person in that earlier month.
+        setBulkBusy(true);
+        let done = 0;
+        for (const r of action.records) { await payrollAdminAction({ action: 'recordPaid', employeeId: r.employeeId, month: r.month }); done++; }
+        setNotice(`${done} ${done === 1 ? 'person' : 'people'} — ${monthLabel(action.month)} is now marked as paid.`);
       } else {
         setBulkBusy(true);
         let done = 0;
@@ -508,6 +514,14 @@ export function PayrollScreen({ role }: { role: 'hr' | 'admin' }) {
                 </TableScroll>
               </Card>
               {isAdmin && pastRows.some(r => !r.processed) && (
+                <div className="flex justify-end">
+                  <Button variant="primary" size="md" disabled={bulkBusy || payingId !== null} loading={bulkBusy}
+                    onClick={() => setPending({ kind: 'pastAll', month: activePast, records: pastRows.filter(r => !r.processed) })}>
+                    {!bulkBusy && <CheckCircle2 className="h-3.5 w-3.5" />} Mark all as paid ({pastRows.filter(r => !r.processed).length})
+                  </Button>
+                </div>
+              )}
+              {isAdmin && pastRows.some(r => !r.processed) && (
                 <p className="text-xs text-slate-500">Paid this month already but still showing “Not paid yet”? Press Mark as paid. It only ticks the month off; it does not change anyone’s salary.</p>
               )}
             </>
@@ -538,9 +552,11 @@ export function PayrollScreen({ role }: { role: 'hr' | 'admin' }) {
         onClose={() => setPending(null)}
         onConfirm={confirmPay}
         variant="warning"
-        title={pending?.kind === 'all' ? 'Mark everyone ready as paid?' : pending?.kind === 'past' ? `Mark ${monthLabel(pending.record.month)} as paid?` : 'Mark as paid?'}
+        title={pending?.kind === 'all' ? 'Mark everyone ready as paid?' : pending?.kind === 'pastAll' ? `Mark everyone in ${monthLabel(pending.month)} as paid?` : pending?.kind === 'past' ? `Mark ${monthLabel(pending.record.month)} as paid?` : 'Mark as paid?'}
         message={
-          pending?.kind === 'past'
+          pending?.kind === 'pastAll'
+            ? `${pending.records.length} ${pending.records.length === 1 ? 'person' : 'people'} not yet marked as paid for ${monthLabel(pending.month)}. This only records that the month was paid. It does not change anyone’s salary, increment or held balance. Only continue if the money was already sent.`
+            : pending?.kind === 'past'
             ? `${pending.record.name} — ${monthLabel(pending.record.month)}, ${formatMoney(netPay(pending.record), pending.record.region)}. This only records that this month was paid. It does not change anyone’s salary or anything else.`
             : pending?.kind === 'one'
             ? `${pending.record.name} — salary for ${payPeriod(pending.record.month).salaryMonth}, ${formatMoney(netPay(pending.record), pending.record.region)}. Only continue once the money has been sent.${pending.record.incrementAmount > 0 ? ` Their yearly increment of ${formatMoney(pending.record.incrementAmount, pending.record.region)} will also be added to their monthly salary.` : ''}${pending.record.reservedThisMonth > 0 ? ` ${formatMoney(pending.record.reservedThisMonth, pending.record.region)} will be held back as first-month salary.` : ''}`
