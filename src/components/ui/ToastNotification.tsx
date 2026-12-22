@@ -70,7 +70,7 @@ export function ToastNotification() {
         }, 4500);
       }
     }).catch(err => {
-      console.error('[ToastNotification] realtime subscribe failed (will keep retrying in the background):', err);
+      console.warn('[ToastNotification] realtime subscribe failed (will keep retrying in the background):', err);
     });
 
     return () => {
