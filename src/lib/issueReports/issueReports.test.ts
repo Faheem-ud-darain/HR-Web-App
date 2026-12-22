@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { scrub, hostAndPath, hostOf, fingerprintOf, isNoise } from './sanitize';
 import { addCrumb, getCrumbs, clearCrumbs, recordFailure, failureSummary, recentNoReplyCount, clearFailures } from './breadcrumbs';
 import { groupReports, diagnose, recentSteps, type IssueReport } from './group';
-import { isNoReply } from './capture';
+import { isNoReply, ignoreNoReply } from './capture';
 import { reconcileQueue, type StoredReport } from './send';
 
 describe('scrub', () => {
@@ -95,6 +95,10 @@ describe('connection reports', () => {
       report({ id: '3', kind: 'network', fingerprint: 'c', context: reach(false, false) }),
     ]);
     expect(groups.map(g => g.count).sort()).toEqual([1, 2]);
+  });
+  it('lets a background read ignore only a dropped connection', () => {
+    expect(() => ignoreNoReply({ name: 'ClientResponseError 0', status: 0 })).not.toThrow();
+    expect(() => ignoreNoReply({ name: 'ClientResponseError 403', status: 403 })).toThrow();
   });
   it('does not report an unanswered database request a second time as an app error', () => {
     expect(isNoReply({ name: 'ClientResponseError 0', status: 0 })).toBe(true);

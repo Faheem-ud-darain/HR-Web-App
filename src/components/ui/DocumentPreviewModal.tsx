@@ -3,6 +3,7 @@
 import React from 'react';
 import { DownloadSimpleIcon as Download, FileTextIcon as FileText } from '@/components/ui/icons';
 import { ViewerButton, ViewerOverlay } from '@/components/ui/ViewerOverlay';
+import { pdfFrameSource } from '@/lib/previewSource';
 
 interface DocumentPreviewModalProps {
   url: string | null;
@@ -15,6 +16,8 @@ export function DocumentPreviewModal({ url, name, onClose }: DocumentPreviewModa
   if (!url) return null;
   const isImage = !(name.toLowerCase().endsWith('.pdf') || url.startsWith('data:application/pdf')) && (/\.(png|jpe?g|gif|webp)$/i.test(name) || url.startsWith('data:image/'));
 
+  const frameSource = isImage ? null : pdfFrameSource(url, name);
+
   return (
     <ViewerOverlay
       label={name}
@@ -25,7 +28,9 @@ export function DocumentPreviewModal({ url, name, onClose }: DocumentPreviewModa
       <div className="flex h-full w-full max-w-4xl items-center justify-center overflow-hidden rounded-xl bg-slate-950 shadow-2xl">
         {isImage
           ? <img src={url} alt={name} className="max-h-full max-w-full object-contain p-2" />
-          : <iframe src={url} title={name} className="h-full w-full border-none" />}
+          : frameSource
+            ? <iframe src={frameSource} title={name} className="h-full w-full border-none" />
+            : <p className="p-6 text-center text-sm font-semibold text-slate-300">This file cannot be previewed. Use Download to open it.</p>}
       </div>
     </ViewerOverlay>
   );

@@ -16,12 +16,17 @@ let autoSent = 0;
 
 /**
  * A database request that got no reply (status 0). That is the connection, not a fault in the app, and several in a row are already
- * reported by the request watcher below, so it is not reported a second time as an "unhandled error".
+ * reported by the request watcher below, so it is not reported a second time as an "unhandled error". A lone one is still reported, or nothing would record it.
  */
 export function isNoReply(reason: unknown): boolean {
   if (!reason || typeof reason !== 'object') return false;
   const { name, status } = reason as { name?: unknown; status?: unknown };
   return status === 0 && typeof name === 'string' && name.startsWith('ClientResponseError');
+}
+
+/** For a background read's catch: a dropped connection is expected and ignored, anything else is thrown on so it gets reported. */
+export function ignoreNoReply(err: unknown): void {
+  if (!isNoReply(err)) throw err;
 }
 
 /** Sends an automatic report unless the same problem was just sent or the page has already sent its share. */
@@ -86,7 +91,7 @@ export function installIssueCapture(): () => void {
     const message = typeof reason === 'string' ? reason : reason?.message || 'Unhandled promise rejection';
     if (isNoise(message)) return;
     addCrumb('error', message);
-    if (isNoReply(reason)) return;
+    if (isNoReply(reason) && recentNoReplyCount(NETWORK_TROUBLE_WINDOW_MS) >= NETWORK_TROUBLE_FAILURES) return;
     void reportAutomatically({
       kind: 'error',
       title: scrub(`Unhandled: ${message}`, 160),

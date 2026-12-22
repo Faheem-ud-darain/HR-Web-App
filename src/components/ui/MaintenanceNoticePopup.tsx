@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { WrenchIcon as Wrench } from '@/components/ui/icons';
 import { AcknowledgeModal } from '@/components/ui/AcknowledgeModal';
+import { ignoreNoReply } from '@/lib/issueReports/capture';
 import { hrActions, useMaintenanceNotices } from '@/lib/hrData';
 import { formatInViewerLocalTime } from '@/lib/timezone';
 import { useNow } from '@/lib/useNow';
@@ -34,7 +35,7 @@ export function MaintenanceNoticePopup({ email }: MaintenanceNoticePopupProps) {
 
   useEffect(() => {
     if (!email) return;
-    hrActions.getMaintenanceNoticeReadMap().then(setReadMap).catch(() => { /* offline: keep what we have, the next poll asks again */ });
+    hrActions.getMaintenanceNoticeReadMap().then(setReadMap).catch(ignoreNoReply); // offline: keep what we have, the next poll asks again
   }, [email, notices?.length]);
 
   if (!email || !notices || now === 0) return null;

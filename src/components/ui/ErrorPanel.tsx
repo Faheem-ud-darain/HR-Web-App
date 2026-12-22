@@ -14,7 +14,9 @@ export function ErrorPanel({ error, onRetry, fullScreen = false }: { error: Erro
     console.error('[app error]', error);
     const sent = reportCrash(error, fullScreen ? 'app' : 'dashboard'); // HR sees what crashed, on whose device, without the person having to explain
     // Give the report a moment to leave before the page is loaded again.
-    void Promise.race([sent, new Promise(done => setTimeout(done, 3000))]).then(() => reloadOnceForStaleBuild(error));
+    let left = false; // they opened another page meanwhile: leave it alone
+    void Promise.race([sent, new Promise(done => setTimeout(done, 3000))]).then(() => (left ? false : reloadOnceForStaleBuild(error, () => left)));
+    return () => { left = true; };
   }, [error, fullScreen]);
 
   // After a new release, re-rendering cannot fetch the old script files again: reload the page instead.

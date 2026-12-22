@@ -1,5 +1,7 @@
 'use client';
 
+import { ignoreNoReply } from '@/lib/issueReports/capture';
+
 import { NoticeModal } from '@/components/ui/NoticeModal';
 import { TaskDetailModal } from './_components/TaskDetailModal';
 import { ShortShiftModal } from './_components/ShortShiftModal';
@@ -482,11 +484,17 @@ export default function EmployeeDashboard() {
   useEffect(() => {
     const email = userProfile?.email;
     if (!email || myAnnouncements.length === 0) return;
-    if (!announcementSeenRef.current) {
-      announcementSeenRef.current = true;
-      hrActions.getAnnouncementReadMap().then(setAnnouncementReadMap).catch(() => { announcementSeenRef.current = false; }); // offline: try again
-    }
-    hrActions.markAnnouncementsSeen(myAnnouncements, email).catch(() => { /* offline: marked on a later visit */ });
+    // Read first, then mark: after a failed read nothing is marked, so the retry still sees what was unread on arrival.
+    void (async () => {
+      if (!announcementSeenRef.current) {
+        const map = await hrActions.getAnnouncementReadMap();
+        if (!announcementSeenRef.current) {
+          announcementSeenRef.current = true;
+          setAnnouncementReadMap(map);
+        }
+      }
+      await hrActions.markAnnouncementsSeen(myAnnouncements, email);
+    })().catch(ignoreNoReply);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [myAnnouncements.length, userProfile?.email]);
 

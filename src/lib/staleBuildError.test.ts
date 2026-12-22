@@ -36,6 +36,12 @@ describe('reloadOnceForStaleBuild', () => {
     expect(await reloadOnceForStaleBuild(stale)).toBe(false);
     expect(reload).toHaveBeenCalledTimes(1);
   });
+  it('does not reload twice for two crashes at once, or after the error screen is gone', async () => {
+    const reload = setup(true);
+    expect(await reloadOnceForStaleBuild(stale, () => true)).toBe(false);
+    await Promise.all([reloadOnceForStaleBuild(stale), reloadOnceForStaleBuild(stale)]);
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
   it('stays put when the server does not answer, or the error is something else', async () => {
     const reload = setup(false);
     expect(await reloadOnceForStaleBuild(stale)).toBe(false);

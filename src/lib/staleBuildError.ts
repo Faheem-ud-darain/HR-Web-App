@@ -25,12 +25,14 @@ const RELOAD_GAP_MS = 5 * 60 * 1000;
  * Loads the page again by itself when a script file from an old release is missing. At most once in five minutes, so a file that
  * stays broken cannot loop, and only when the server answers, so a dropped connection does not swap the app for a browser error page.
  */
-export async function reloadOnceForStaleBuild(error: unknown): Promise<boolean> {
+export async function reloadOnceForStaleBuild(error: unknown, cancelled: () => boolean = () => false): Promise<boolean> {
   if (!isStaleBuildError(error)) return false;
   try {
-    if (Date.now() - Number(sessionStorage.getItem(RELOADED_AT_KEY) || 0) < RELOAD_GAP_MS) return false;
+    const recently = () => Date.now() - Number(sessionStorage.getItem(RELOADED_AT_KEY) || 0) < RELOAD_GAP_MS;
+    if (recently()) return false;
     const res = await fetch(window.location.href, { method: 'HEAD', cache: 'no-store' });
-    if (!res.ok) return false;
+    // Asked again after the wait: the person may have left the error screen, or another call may have just reloaded.
+    if (!res.ok || cancelled() || recently()) return false;
     sessionStorage.setItem(RELOADED_AT_KEY, String(Date.now()));
   } catch {
     return false; // no connection, or storage is blocked (without it a loop could not be stopped)
