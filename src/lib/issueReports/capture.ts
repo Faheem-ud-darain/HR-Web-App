@@ -14,6 +14,16 @@ const NETWORK_REPORT_COOLDOWN_MS = 30 * 60 * 1000;
 const lastSent = new Map<string, number>();
 let autoSent = 0;
 
+/**
+ * A database request that got no reply (status 0). That is the connection, not a fault in the app, and several in a row are already
+ * reported by the request watcher below, so it is not reported a second time as an "unhandled error".
+ */
+export function isNoReply(reason: unknown): boolean {
+  if (!reason || typeof reason !== 'object') return false;
+  const { name, status } = reason as { name?: unknown; status?: unknown };
+  return status === 0 && typeof name === 'string' && name.startsWith('ClientResponseError');
+}
+
 /** Sends an automatic report unless the same problem was just sent or the page has already sent its share. */
 export async function reportAutomatically(input: ReportInput): Promise<void> {
   if (autoSent >= MAX_AUTO_REPORTS_PER_PAGE) return;
@@ -26,8 +36,8 @@ export async function reportAutomatically(input: ReportInput): Promise<void> {
 }
 
 /** The error boundary calls this when a screen crashes. */
-export function reportCrash(error: Error & { digest?: string }, boundary: string): void {
-  void reportAutomatically({
+export function reportCrash(error: Error & { digest?: string }, boundary: string): Promise<void> {
+  return reportAutomatically({
     kind: 'crash',
     title: `Screen crashed: ${scrub(error?.message || 'unknown error', 120)}`,
     message: error?.message || 'unknown error',
@@ -76,6 +86,7 @@ export function installIssueCapture(): () => void {
     const message = typeof reason === 'string' ? reason : reason?.message || 'Unhandled promise rejection';
     if (isNoise(message)) return;
     addCrumb('error', message);
+    if (isNoReply(reason)) return;
     void reportAutomatically({
       kind: 'error',
       title: scrub(`Unhandled: ${message}`, 160),

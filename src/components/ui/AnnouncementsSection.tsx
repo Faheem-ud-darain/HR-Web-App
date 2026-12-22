@@ -70,14 +70,14 @@ export function AnnouncementsSection({ role, isCreateOpen, onCreateClose }: Anno
   };
   const openViewersModal = (annId: string) => {
     setViewersAnnId(annId);
-    hrActions.getAnnouncementReadMap('all').then(setAnnouncementReadMap);
+    hrActions.getAnnouncementReadMap('all').then(setAnnouncementReadMap).catch(() => { /* offline: keep what we have */ });
   };
 
   // "Forward" (HR & Admin Line): the announcement being forwarded, if any (see ForwardToHrAdminModal).
   const [forwardingAnn, setForwardingAnn] = useState<Announcement | null>(null);
 
   useEffect(() => {
-    hrActions.getAnnouncementReadMap('all').then(setAnnouncementReadMap);
+    hrActions.getAnnouncementReadMap('all').then(setAnnouncementReadMap).catch(() => { /* offline: keep what we have */ });
   }, [announcements.length]);
 
   const handleAnnouncementSubmit = async (e: React.FormEvent) => {

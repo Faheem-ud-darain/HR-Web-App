@@ -484,9 +484,9 @@ export default function EmployeeDashboard() {
     if (!email || myAnnouncements.length === 0) return;
     if (!announcementSeenRef.current) {
       announcementSeenRef.current = true;
-      hrActions.getAnnouncementReadMap().then(setAnnouncementReadMap);
+      hrActions.getAnnouncementReadMap().then(setAnnouncementReadMap).catch(() => { announcementSeenRef.current = false; }); // offline: try again
     }
-    hrActions.markAnnouncementsSeen(myAnnouncements, email);
+    hrActions.markAnnouncementsSeen(myAnnouncements, email).catch(() => { /* offline: marked on a later visit */ });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [myAnnouncements.length, userProfile?.email]);
 

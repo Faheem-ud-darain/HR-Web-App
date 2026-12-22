@@ -34,7 +34,7 @@ export function MaintenanceNoticePopup({ email }: MaintenanceNoticePopupProps) {
 
   useEffect(() => {
     if (!email) return;
-    hrActions.getMaintenanceNoticeReadMap().then(setReadMap);
+    hrActions.getMaintenanceNoticeReadMap().then(setReadMap).catch(() => { /* offline: keep what we have, the next poll asks again */ });
   }, [email, notices?.length]);
 
   if (!email || !notices || now === 0) return null;

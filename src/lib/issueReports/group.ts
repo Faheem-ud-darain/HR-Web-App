@@ -57,7 +57,7 @@ export function diagnose(report: IssueReport, currentBuild?: string): string {
   if (portal?.ok && database && !database.ok) return 'The portal loads but the database (pb.delcargo.us) is unreachable from their device.';
   if (ctx.online === false) return 'Their device reported that it was offline.';
   const text = `${report.title} ${report.message}`;
-  if (/loading chunk|dynamically imported module|unexpected token '?<|failed to load script/i.test(text)) {
+  if (/loading chunk|failed to load chunk|dynamically imported module|unexpected token '?<|failed to load script/i.test(text)) {
     return currentBuild && report.build_id && report.build_id !== currentBuild
       ? 'This tab was opened before the latest release (its build differs from the current one). A page refresh fixes it.'
       : 'A page file failed to download. Usually a tab left open across a release, or a connection that dropped mid-load. A page refresh usually fixes it.';
@@ -70,10 +70,16 @@ export function diagnose(report: IssueReport, currentBuild?: string): string {
 
 const RANK: Record<IssueReport['status'], number> = { new: 0, seen: 1, resolved: 2 };
 
-/** One group per problem (same fingerprint), most recently seen first. A group is "new" while any report in it is. */
+/**
+ * Which row a report belongs to. A connection report's fingerprint includes the request and page that happened to fail, which split
+ * one problem into over a hundred rows, so those are grouped by the likely cause instead.
+ */
+const groupKey = (r: IssueReport): string => (r.kind === 'network' ? `network:${diagnose(r)}` : r.fingerprint);
+
+/** One group per problem, most recently seen first. A group is "new" while any report in it is. */
 export function groupReports(reports: IssueReport[], currentBuild?: string): IssueGroup[] {
   const byPrint = new Map<string, IssueReport[]>();
-  for (const r of reports) byPrint.set(r.fingerprint, [...(byPrint.get(r.fingerprint) || []), r]);
+  for (const r of reports) byPrint.set(groupKey(r), [...(byPrint.get(groupKey(r)) || []), r]);
   const when = (r: IssueReport) => r.occurred_at || r.created;
   return [...byPrint.entries()].map(([fingerprint, rows]) => {
     const sorted = [...rows].sort((a, b) => when(b).localeCompare(when(a)));

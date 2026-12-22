@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { scrub, hostAndPath, hostOf, fingerprintOf, isNoise } from './sanitize';
 import { addCrumb, getCrumbs, clearCrumbs, recordFailure, failureSummary, recentNoReplyCount, clearFailures } from './breadcrumbs';
 import { groupReports, diagnose, recentSteps, type IssueReport } from './group';
+import { isNoReply } from './capture';
 import { reconcileQueue, type StoredReport } from './send';
 
 describe('scrub', () => {
@@ -82,6 +83,23 @@ describe('groupReports', () => {
     expect(groups.map(g => g.fingerprint)).toEqual(['a', 'b']);
     expect(groups[0]).toMatchObject({ count: 2, status: 'new', people: ['josh@x', 'alex@x'] });
     expect(groups[0].reports[0].id).toBe('2');
+  });
+});
+
+describe('connection reports', () => {
+  it('share one row per likely cause, whichever request happened to fail', () => {
+    const reach = (portal: boolean, database: boolean) => ({ reachability: { portal: { ok: portal }, database: { ok: database } } });
+    const groups = groupReports([
+      report({ id: '1', kind: 'network', fingerprint: 'a', context: reach(false, true) }),
+      report({ id: '2', kind: 'network', fingerprint: 'b', context: reach(false, true) }),
+      report({ id: '3', kind: 'network', fingerprint: 'c', context: reach(false, false) }),
+    ]);
+    expect(groups.map(g => g.count).sort()).toEqual([1, 2]);
+  });
+  it('does not report an unanswered database request a second time as an app error', () => {
+    expect(isNoReply({ name: 'ClientResponseError 0', status: 0 })).toBe(true);
+    expect(isNoReply({ name: 'ClientResponseError 400', status: 400 })).toBe(false);
+    expect(isNoReply(new TypeError('x is undefined'))).toBe(false);
   });
 });
 

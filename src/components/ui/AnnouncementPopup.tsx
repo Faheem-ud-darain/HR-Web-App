@@ -32,7 +32,7 @@ export function AnnouncementPopup({ email, profile }: AnnouncementPopupProps) {
 
   useEffect(() => {
     if (!email) return;
-    hrActions.getAnnouncementReadMap().then(setReadMap);
+    hrActions.getAnnouncementReadMap().then(setReadMap).catch(() => { /* offline: keep what we have, the next poll asks again */ });
   }, [email, announcements?.length]);
 
   if (!email || !profile || !announcements) return null;

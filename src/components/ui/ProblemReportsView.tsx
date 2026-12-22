@@ -84,6 +84,8 @@ function Detail({ report }: { report: IssueReport }) {
   );
 }
 
+const BATCH = 40;
+
 // HR and Admin's page of everything employees' devices reported in the last 30 days, grouped into one line per problem.
 export function ProblemReportsView() {
   const qc = useQueryClient();
@@ -97,8 +99,8 @@ export function ProblemReportsView() {
   const act = async (group: IssueGroup, method: 'PATCH' | 'DELETE', status?: 'seen' | 'resolved') => {
     setActionError('');
     const ids = group.reports.map(r => r.id);
-    for (let i = 0; i < ids.length; i += 300) { // the server takes at most 300 at a time
-      const res = await fetch(`${API_BASE}/api/admin/issue-reports`, { method, headers: authHeaders(), body: JSON.stringify({ ids: ids.slice(i, i + 300), status }) }).catch(() => null);
+    for (let i = 0; i < ids.length; i += BATCH) { // small batches: each report is one database call on the server
+      const res = await fetch(`${API_BASE}/api/admin/issue-reports`, { method, headers: authHeaders(), body: JSON.stringify({ ids: ids.slice(i, i + BATCH), status }) }).catch(() => null);
       if (!res?.ok) { setActionError('Could not update these reports. Check your connection and try again.'); await qc.invalidateQueries({ queryKey: ['issue_reports'] }); return; }
     }
     await qc.invalidateQueries({ queryKey: ['issue_reports'] });
