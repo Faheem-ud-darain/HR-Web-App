@@ -9,6 +9,7 @@ import { AnnouncementFeed } from '@/components/ui/AnnouncementFeed';
 import { IconButton } from '@/components/ui/IconButton';
 import { announcementWhen } from '@/lib/core/announcements';
 import { Modal } from '@/components/ui/Modal';
+import { ignoreNoReply } from '@/lib/issueReports/capture';
 import { Avatar } from '@/components/ui/Avatar';
 import { CheckCircleIcon as CheckCircle2, TrashIcon as Trash2, EyeIcon as Eye, WarningIcon as AlertTriangle, ArrowBendUpRightIcon as Forward } from '@/components/ui/icons';
 import { hrActions, Profile, Announcement, useProfiles, useAnnouncements, useWarehouses, displayName } from '@/lib/hrData';
@@ -70,14 +71,14 @@ export function AnnouncementsSection({ role, isCreateOpen, onCreateClose }: Anno
   };
   const openViewersModal = (annId: string) => {
     setViewersAnnId(annId);
-    hrActions.getAnnouncementReadMap('all').then(setAnnouncementReadMap);
+    hrActions.getAnnouncementReadMap('all').then(setAnnouncementReadMap).catch(ignoreNoReply);
   };
 
   // "Forward" (HR & Admin Line): the announcement being forwarded, if any (see ForwardToHrAdminModal).
   const [forwardingAnn, setForwardingAnn] = useState<Announcement | null>(null);
 
   useEffect(() => {
-    hrActions.getAnnouncementReadMap('all').then(setAnnouncementReadMap);
+    hrActions.getAnnouncementReadMap('all').then(setAnnouncementReadMap).catch(ignoreNoReply);
   }, [announcements.length]);
 
   const handleAnnouncementSubmit = async (e: React.FormEvent) => {

@@ -3,7 +3,7 @@
 import { Button } from '@/components/ui/Button';
 import React, { useEffect } from 'react';
 import { WarningIcon as AlertTriangle } from '@/components/ui/icons';
-import { isStaleBuildError } from '@/lib/staleBuildError';
+import { isStaleBuildError, reloadOnceForStaleBuild } from '@/lib/staleBuildError';
 import { reportCrash } from '@/lib/issueReports/capture';
 import { openProblemReport } from '@/lib/issueReports/open';
 
@@ -12,7 +12,11 @@ import { openProblemReport } from '@/lib/issueReports/open';
 export function ErrorPanel({ error, onRetry, fullScreen = false }: { error: Error & { digest?: string }; onRetry: () => void; fullScreen?: boolean }) {
   useEffect(() => {
     console.error('[app error]', error);
-    reportCrash(error, fullScreen ? 'app' : 'dashboard'); // HR sees what crashed, on whose device, without the person having to explain
+    const sent = reportCrash(error, fullScreen ? 'app' : 'dashboard'); // HR sees what crashed, on whose device, without the person having to explain
+    // Give the report a moment to leave before the page is loaded again.
+    let left = false; // they opened another page meanwhile: leave it alone
+    void Promise.race([sent, new Promise(done => setTimeout(done, 3000))]).then(() => (left ? false : reloadOnceForStaleBuild(error, () => left)));
+    return () => { left = true; };
   }, [error, fullScreen]);
 
   // After a new release, re-rendering cannot fetch the old script files again: reload the page instead.

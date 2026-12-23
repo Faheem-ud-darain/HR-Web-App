@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { WarningIcon as AlertTriangle } from '@/components/ui/icons';
 import { AcknowledgeModal } from '@/components/ui/AcknowledgeModal';
+import { ignoreNoReply } from '@/lib/issueReports/capture';
 import { hrActions, useAnnouncements, isAnnouncementForProfile, Profile } from '@/lib/hrData';
 
 interface AnnouncementPopupProps {
@@ -32,7 +33,7 @@ export function AnnouncementPopup({ email, profile }: AnnouncementPopupProps) {
 
   useEffect(() => {
     if (!email) return;
-    hrActions.getAnnouncementReadMap().then(setReadMap);
+    hrActions.getAnnouncementReadMap().then(setReadMap).catch(ignoreNoReply); // offline: keep what we have, the next poll asks again
   }, [email, announcements?.length]);
 
   if (!email || !profile || !announcements) return null;
