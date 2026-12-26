@@ -484,11 +484,11 @@ export default function EmployeeDashboard() {
   useEffect(() => {
     const email = userProfile?.email;
     if (!email || myAnnouncements.length === 0) return;
-    // Read first, then mark: after a failed read nothing is marked, so the retry still sees what was unread on arrival.
+    // Read first, so the highlight shows what was unread on arrival. Mark even if that read got no reply: it is what HR's "Viewed by" shows.
     void (async () => {
       if (!announcementSeenRef.current) {
-        const map = await hrActions.getAnnouncementReadMap();
-        if (!announcementSeenRef.current) {
+        const map = await hrActions.getAnnouncementReadMap().catch(err => { ignoreNoReply(err); return null; });
+        if (map && !announcementSeenRef.current) {
           announcementSeenRef.current = true;
           setAnnouncementReadMap(map);
         }

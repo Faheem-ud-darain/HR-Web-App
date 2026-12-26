@@ -13,9 +13,9 @@ export function ErrorPanel({ error, onRetry, fullScreen = false }: { error: Erro
   useEffect(() => {
     console.error('[app error]', error);
     const sent = reportCrash(error, fullScreen ? 'app' : 'dashboard'); // HR sees what crashed, on whose device, without the person having to explain
-    // Give the report a moment to leave before the page is loaded again.
+    // Only load the page again once the report is sent or kept on the device (its own time limits end that wait), or it is lost.
     let left = false; // they opened another page meanwhile: leave it alone
-    void Promise.race([sent, new Promise(done => setTimeout(done, 3000))]).then(() => (left ? false : reloadOnceForStaleBuild(error, () => left)));
+    void sent.then(() => (left ? false : reloadOnceForStaleBuild(error, () => left)));
     return () => { left = true; };
   }, [error, fullScreen]);
 
