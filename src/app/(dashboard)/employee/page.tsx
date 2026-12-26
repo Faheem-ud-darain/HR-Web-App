@@ -476,16 +476,24 @@ export default function EmployeeDashboard() {
 
   // Unread-announcement highlighting: keep what had been viewed before this visit (announcementSeenRef guards against
   // replacing it later), so an announcement that was unread when the page loaded stays visibly highlighted for the whole
-  // visit — see the state comment above. The write itself returns that earlier state, so a dropped read cannot lose it.
-  // markAnnouncementsSeen is safe to call every time this list changes since it writes nothing when all are recorded.
+  // visit — see the state comment above. markAnnouncementsSeen hands that over before it writes, and writes nothing when
+  // all are recorded, so it is safe to call every time this list changes and to repeat after a dropped connection.
   useEffect(() => {
     const email = userProfile?.email;
     if (!email || myAnnouncements.length === 0) return;
-    void hrActions.markAnnouncementsSeen(myAnnouncements, email).then(before => {
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    let left = false;
+    const onArrival = (before: Record<string, string[]>) => {
       if (announcementSeenRef.current) return;
       announcementSeenRef.current = true;
       setAnnouncementReadMap(before);
-    }).catch(ignoreNoReply);
+    };
+    const mark = () => void hrActions.markAnnouncementsSeen(myAnnouncements, email, onArrival).catch(err => {
+      ignoreNoReply(err);
+      if (!left) retry = setTimeout(mark, 30_000);
+    });
+    mark();
+    return () => { left = true; clearTimeout(retry); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [myAnnouncements.length, userProfile?.email]);
 

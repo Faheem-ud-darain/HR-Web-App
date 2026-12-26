@@ -342,13 +342,12 @@ export const notificationActions = {
     await pbMarkIdsInField('hr_announcement_reads', 'read_ids', [announcementId], email);
   },
   // Called once the announcements a person can currently see have actually been rendered on screen: records them as viewed. An
-  // important one is recorded under its own "seen:" key, so merely being shown never counts as "Mark as Read". Returns what this
-  // person had viewed BEFORE this write, so the page can keep highlighting what was unread on arrival.
-  markAnnouncementsSeen: async (announcements: Announcement[], email: string): Promise<AnnouncementReadMap> => {
-    if (!email || announcements.length === 0) return {};
+  // important one is recorded under its own "seen:" key, so merely being shown never counts as "Mark as Read". onArrival gets
+  // what this person had viewed BEFORE this write, so the page can keep highlighting what was unread on arrival.
+  markAnnouncementsSeen: async (announcements: Announcement[], email: string, onArrival?: (before: AnnouncementReadMap) => void): Promise<void> => {
+    if (!email || announcements.length === 0) return;
     const ids = announcements.map(ann => (ann.important ? seenKey(ann.id) : ann.id));
-    const before = await pbMarkIdsInField('hr_announcement_reads', 'read_ids', ids, email);
-    return Object.fromEntries(before.map(id => [id, [email]]));
+    await pbMarkIdsInField('hr_announcement_reads', 'read_ids', ids, email, before => onArrival?.(Object.fromEntries(before.map(id => [id, [email]]))));
   },
   // Both HR and Admin can post announcements (see admin/page.tsx and
   // hr/page.tsx's Post Announcement forms), and both already see the same

@@ -450,8 +450,18 @@ export async function pbGetIdSetMap(collection: string, field: string, readScope
   return cloneMap(map);
 }
 
-export async function pbMarkIdsInField(collection: string, field: string, entityIds: string[], email: string): Promise<string[]> {
-  if (!email || entityIds.length === 0) return [];
+// One write at a time per row from this tab: two that read the same row would each save without the other's ids.
+const markQueue = new Map<string, Promise<unknown>>();
+
+export function pbMarkIdsInField(collection: string, field: string, entityIds: string[], email: string, onBefore?: (ids: string[]) => void): Promise<void> {
+  if (!email || entityIds.length === 0) return Promise.resolve();
+  const key = `${collection}:${email.toLowerCase()}`;
+  const next = (markQueue.get(key) ?? Promise.resolve()).catch(() => {}).then(() => markIds(collection, field, entityIds, email, onBefore));
+  markQueue.set(key, next);
+  return next;
+}
+
+async function markIds(collection: string, field: string, entityIds: string[], email: string, onBefore?: (ids: string[]) => void): Promise<void> {
   const emailLower = email.toLowerCase();
   let existing: PbJson = null;
   try {
@@ -460,10 +470,11 @@ export async function pbMarkIdsInField(collection: string, field: string, entity
     if (isUnreachable(err)) throw err; // could not look: creating a row now would collide with the existing one
     existing = null;
   }
-  let current: string[] = existing && Array.isArray(existing[field]) ? existing[field] : [];
+  const current: string[] = existing && Array.isArray(existing[field]) ? existing[field] : [];
+  onBefore?.(current); // handed over before the write, so a failed or unanswered write cannot lose it
   const merged = Array.from(new Set([...current, ...entityIds]));
   if (existing) {
-    if (merged.length === current.length) return current; // nothing new to persist
+    if (merged.length === current.length) return; // nothing new to persist
     await pb.collection(collection).update(existing.id, { [field]: merged }, { requestKey: null });
   } else {
     try {
@@ -473,14 +484,13 @@ export async function pbMarkIdsInField(collection: string, field: string, entity
       if (isUnreachable(err)) throw err;
       const row = await pb.collection(collection).getFirstListItem(pbFilter('email = {:email}', { email: emailLower }), { requestKey: null }).catch(() => null);
       if (!row) throw err;
-      current = Array.isArray(row[field]) ? row[field] : [];
-      const all = Array.from(new Set([...current, ...entityIds]));
-      if (all.length !== current.length) await pb.collection(collection).update(row.id, { [field]: all }, { requestKey: null });
+      const have: string[] = Array.isArray(row[field]) ? row[field] : [];
+      const all = Array.from(new Set([...have, ...entityIds]));
+      if (all.length !== have.length) await pb.collection(collection).update(row.id, { [field]: all }, { requestKey: null });
     }
   }
   // Next read of this map must see the write.
   invalidateCache(`idset:${collection}:`);
-  return current; // what was there before this write
 }
 
 export async function pbGetReadMap(collection: string, readScope: ReadScope = 'own'): Promise<Record<string, string[]>> {
