@@ -5,7 +5,7 @@ import React, { useEffect } from 'react';
 import { WarningIcon as AlertTriangle } from '@/components/ui/icons';
 import { isStaleBuildError, reloadOnceForStaleBuild } from '@/lib/staleBuildError';
 import { reportCrash } from '@/lib/issueReports/capture';
-import { openProblemReport } from '@/lib/issueReports/open';
+import { isProblemReportShowing, openProblemReport } from '@/lib/issueReports/open';
 
 // What every error page shows: plain words, a retry, and a way home. Used by app/error.tsx and
 // app/(dashboard)/error.tsx so a crash in one screen never leaves a blank page.
@@ -15,7 +15,7 @@ export function ErrorPanel({ error, onRetry, fullScreen = false }: { error: Erro
     const sent = reportCrash(error, fullScreen ? 'app' : 'dashboard'); // HR sees what crashed, on whose device, without the person having to explain
     // Only load the page again once the report is sent or kept on the device (its own time limits end that wait), or it is lost.
     let left = false; // they opened another page meanwhile: leave it alone
-    void sent.then(() => (left ? false : reloadOnceForStaleBuild(error, () => left)));
+    void sent.then(() => (left ? false : reloadOnceForStaleBuild(error, () => left || isProblemReportShowing())));
     return () => { left = true; };
   }, [error, fullScreen]);
 

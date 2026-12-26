@@ -13,7 +13,7 @@ const SHOWN_AT_FIRST = 3;
 // The company's announcements for this employee, newest first. Ones they have not read yet are highlighted (and counted
 // in the header); a list with "Show all" on a desktop, a swipeable stack on a phone.
 export function AnnouncementsCard({ announcements, email, readMap, loading }: { announcements: Announcement[]; email?: string; readMap: Record<string, string[]>; loading: boolean }) {
-  const isUnread = (a: Announcement) => !!email && !hrActions.isAnnouncementRead(a, email, readMap);
+  const isUnread = (a: Announcement) => !!email && !hrActions.isAnnouncementSeen(a, email, readMap);
   return (
     <SectionCard title="Company Announcements" count={loading ? undefined : announcements.filter(isUnread).length}>
       {loading ? <div className="p-4"><ListSkeleton rows={2} /></div> : announcements.length === 0 ? <EmptyState py={8} size="xs">No announcements for your region.</EmptyState> : (

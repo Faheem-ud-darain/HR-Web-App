@@ -196,6 +196,9 @@ export function useMaintenanceNotices() {
   });
 }
 
+/** Where "shown in a feed" is recorded for an important announcement, apart from its acknowledgment. */
+const seenKey = (announcementId: string): string => `seen:${announcementId}`;
+
 export const notificationActions = {
   // ── Notifications ─────────────────────────────────────────────────────
   // `category` drives real push notifications (not just the in-app bell):
@@ -324,6 +327,9 @@ export const notificationActions = {
   getAnnouncementReadMap: (scope: ReadScope = 'own'): Promise<AnnouncementReadMap> => pbGetIdSetMap('hr_announcement_reads', 'read_ids', scope),
   isAnnouncementRead: (ann: Announcement, email: string, readMap: AnnouncementReadMap): boolean =>
     (readMap[ann.id] || []).map(e => e.toLowerCase()).includes(email.toLowerCase()),
+  // Viewed: acknowledged, or (for an important one) shown in a feed. Only an acknowledgment stops the popup.
+  isAnnouncementSeen: (ann: Announcement, email: string, readMap: AnnouncementReadMap): boolean =>
+    [ann.id, seenKey(ann.id)].some(k => (readMap[k] || []).map(e => e.toLowerCase()).includes(email.toLowerCase())),
   // Explicit "I acknowledge this" action for AnnouncementPopup's blocking
   // popup — as opposed to markAnnouncementsSeen below, which marks a whole
   // batch read merely because they were passively rendered in a feed. This
@@ -331,23 +337,18 @@ export const notificationActions = {
   // "make sure they've actually read it" requires for an `important`
   // announcement: it has to keep reappearing on every login/page refresh
   // until they explicitly press Mark as Read, not clear itself the moment
-  // the popup happens to render. Shares the same hr_announcement_reads_v1
-  // KV store as markAnnouncementsSeen/isAnnouncementRead, so marking one
-  // read here also clears the passive feed's unread highlight, and vice
-  // versa — one unified read-state, not two that could disagree.
+  // the popup happens to render.
   markAnnouncementRead: async (announcementId: string, email: string): Promise<void> => {
     await pbMarkIdsInField('hr_announcement_reads', 'read_ids', [announcementId], email);
   },
-  // Called once the announcements a person can currently see have actually
-  // been rendered on screen — writes read-state server-side for next visit,
-  // but deliberately doesn't hand back the updated map, so the page that
-  // just called this keeps showing the "unread" highlight for the remainder
-  // of this visit instead of it vanishing the instant it renders (same
-  // reasoning as the sidebar's unseen-ticket/chat dots: seen-on-arrival,
-  // not seen-on-render).
-  markAnnouncementsSeen: async (announcements: Announcement[], email: string): Promise<void> => {
-    if (!email || announcements.length === 0) return;
-    await pbMarkIdsInField('hr_announcement_reads', 'read_ids', announcements.map(ann => ann.id), email);
+  // Called once the announcements a person can currently see have actually been rendered on screen: records them as viewed. An
+  // important one is recorded under its own "seen:" key, so merely being shown never counts as "Mark as Read". Returns what this
+  // person had viewed BEFORE this write, so the page can keep highlighting what was unread on arrival.
+  markAnnouncementsSeen: async (announcements: Announcement[], email: string): Promise<AnnouncementReadMap> => {
+    if (!email || announcements.length === 0) return {};
+    const ids = announcements.map(ann => (ann.important ? seenKey(ann.id) : ann.id));
+    const before = await pbMarkIdsInField('hr_announcement_reads', 'read_ids', ids, email);
+    return Object.fromEntries(before.map(id => [id, [email]]));
   },
   // Both HR and Admin can post announcements (see admin/page.tsx and
   // hr/page.tsx's Post Announcement forms), and both already see the same

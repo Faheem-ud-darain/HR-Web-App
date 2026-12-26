@@ -66,7 +66,7 @@ export function AnnouncementsSection({ role, isCreateOpen, onCreateClose }: Anno
   const [announcementReadMap, setAnnouncementReadMap] = useState<Record<string, string[]>>({});
   const [viewersAnnId, setViewersAnnId] = useState<string | null>(null);
   const viewersForAnnouncement = (annId: string): Profile[] => {
-    const emails = (announcementReadMap[annId] || []).map(e => e.toLowerCase());
+    const emails = [...(announcementReadMap[annId] || []), ...(announcementReadMap[`seen:${annId}`] || [])].map(e => e.toLowerCase());
     return employees.filter((e: Profile) => emails.includes(e.email.toLowerCase()));
   };
   const openViewersModal = (annId: string) => {

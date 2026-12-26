@@ -474,27 +474,18 @@ export default function EmployeeDashboard() {
   // the two can never silently disagree about who an announcement is for.
   const myAnnouncements = announcements.filter(ann => isAnnouncementForProfile(ann, userProfile));
 
-  // Unread-announcement highlighting: snapshot the read map once per visit
-  // (announcementSeenRef guards against re-snapshotting on background
-  // refetches) so an announcement that was unread when the page loaded stays
-  // visibly highlighted for the whole visit — see the state comment above.
-  // markAnnouncementsSeen is safe to call every time this list changes since
-  // it no-ops for anyone already recorded as having seen a given
-  // announcement.
+  // Unread-announcement highlighting: keep what had been viewed before this visit (announcementSeenRef guards against
+  // replacing it later), so an announcement that was unread when the page loaded stays visibly highlighted for the whole
+  // visit — see the state comment above. The write itself returns that earlier state, so a dropped read cannot lose it.
+  // markAnnouncementsSeen is safe to call every time this list changes since it writes nothing when all are recorded.
   useEffect(() => {
     const email = userProfile?.email;
     if (!email || myAnnouncements.length === 0) return;
-    // Read first, so the highlight shows what was unread on arrival. Mark even if that read got no reply: it is what HR's "Viewed by" shows.
-    void (async () => {
-      if (!announcementSeenRef.current) {
-        const map = await hrActions.getAnnouncementReadMap().catch(err => { ignoreNoReply(err); return null; });
-        if (map && !announcementSeenRef.current) {
-          announcementSeenRef.current = true;
-          setAnnouncementReadMap(map);
-        }
-      }
-      await hrActions.markAnnouncementsSeen(myAnnouncements, email);
-    })().catch(ignoreNoReply);
+    void hrActions.markAnnouncementsSeen(myAnnouncements, email).then(before => {
+      if (announcementSeenRef.current) return;
+      announcementSeenRef.current = true;
+      setAnnouncementReadMap(before);
+    }).catch(ignoreNoReply);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [myAnnouncements.length, userProfile?.email]);
 

@@ -5,7 +5,7 @@ import { FormModal } from '@/components/ui/FormModal';
 import { FormField } from '@/components/ui/FormField';
 import { Textarea } from '@/components/ui/Input';
 import { installIssueCapture } from '@/lib/issueReports/capture';
-import { onOpenProblemReport } from '@/lib/issueReports/open';
+import { onOpenProblemReport, setProblemReportShowing } from '@/lib/issueReports/open';
 import { submitReport } from '@/lib/issueReports/send';
 
 // Mounted once for the whole app. It starts the automatic problem capture and owns the "Report a problem" popup that the account menus open.
@@ -19,6 +19,8 @@ export function ProblemReporter() {
 
   useEffect(() => installIssueCapture(), []);
   useEffect(() => onOpenProblemReport(() => { session.current += 1; setNote(''); setResult(null); setBusy(false); setOpen(true); }), []);
+
+  useEffect(() => { setProblemReportShowing(open); return () => setProblemReportShowing(false); }, [open]);
 
   if (!open) return null;
   const close = () => setOpen(false);
