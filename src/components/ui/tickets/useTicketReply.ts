@@ -70,7 +70,7 @@ export function useTicketReply({ selectedTicket, role, currentEmail, userProfile
     } catch (err) {
       // fileToStoredData can throw (compressImageToWebP rejects rather than storing an unusable file).
       console.error('[Tickets] Failed to send reply:', err);
-      if (sending) setReplyFileError('Could not send your reply. Check your connection and try again. Your text is still here.');
+      if (sending) setReplyFileError('Your reply may not have been sent. Check your connection, and look in the conversation before sending it again. Your text is still here.');
       else setReplyFileError(err instanceof Error ? err.message : 'Failed to attach this file. Please try again.');
     } finally {
       setSendingReply(false);

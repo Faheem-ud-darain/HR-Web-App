@@ -18,7 +18,7 @@ export const COMPOSER_TEXT = 'flex-1 w-full bg-transparent py-2.5 px-3 text-sm o
 
 /** Enter sends on a desktop keyboard (Shift+Enter makes a new line). On a phone or tablet (app or browser) Enter
  *  always makes a new line, because a phone keyboard has no Shift key to combine it with. */
-export const enterSends = (e: React.KeyboardEvent): boolean => e.key === 'Enter' && !e.shiftKey && !isMobileDevice();
+export const enterSends = (e: React.KeyboardEvent): boolean => e.key === 'Enter' && !e.shiftKey && !isMobileDevice() && !window.matchMedia('(pointer: coarse)').matches; // coarse: a Windows or ChromeOS tablet
 
 export function AttachButton({ inputRef, onPick, accept, title = 'Attach a file', className = '' }: {
   inputRef: React.RefObject<HTMLInputElement | null>;
