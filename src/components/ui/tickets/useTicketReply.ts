@@ -44,6 +44,7 @@ export function useTicketReply({ selectedTicket, role, currentEmail, userProfile
     }
 
     setSendingReply(true);
+    let sending = false; // which half failed: preparing the file, or saving the reply
     try {
       let attachmentFields: { attachmentName?: string; attachmentUrl?: string; attachmentSize?: number } = {};
       if (replyFile) {
@@ -52,6 +53,7 @@ export function useTicketReply({ selectedTicket, role, currentEmail, userProfile
         attachmentFields = { attachmentName: replyFile.name, attachmentUrl: data, attachmentSize: replyFile.size };
       }
 
+      sending = true;
       await hrActions.addTicketReply(selectedTicket, {
         senderName,
         senderRole: role,
@@ -68,7 +70,8 @@ export function useTicketReply({ selectedTicket, role, currentEmail, userProfile
     } catch (err) {
       // fileToStoredData can throw (compressImageToWebP rejects rather than storing an unusable file).
       console.error('[Tickets] Failed to send reply:', err);
-      setReplyFileError(err instanceof Error ? err.message : 'Failed to attach this file. Please try again.');
+      if (sending) setReplyFileError('Could not send your reply. Check your connection and try again. Your text is still here.');
+      else setReplyFileError(err instanceof Error ? err.message : 'Failed to attach this file. Please try again.');
     } finally {
       setSendingReply(false);
     }

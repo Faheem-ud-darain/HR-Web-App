@@ -13,7 +13,7 @@ import { Ticket, Profile, TicketSeenState } from '@/lib/hrData';
 interface TicketConversationPanelProps {
   selectedTicket: Ticket | null;
   keyboardHeight: number;
-  setSelectedTicket: React.Dispatch<React.SetStateAction<Ticket | null>>;
+  onBack: () => void;
   isEmp: boolean;
   isTicketLiveWithHR: (ticketId: string) => boolean;
   isPrivileged: boolean;
@@ -38,7 +38,7 @@ interface TicketConversationPanelProps {
   onReplySent: () => void;
 }
 
-export function TicketConversationPanel({ selectedTicket, keyboardHeight, setSelectedTicket, isEmp, isTicketLiveWithHR, isPrivileged, canCloseOwnTicket, isClosed, handleCloseTicket, updatingTicketStatusId, handleReopenTicket, canForwardToHrAdmin, openForward, handleInspectApplicant, nameFor, currentEmail, userProfile, profileFor, role, ticketSeenState, onOpenImage, typingNames, scrollRef, isAdmin, onReplySent }: TicketConversationPanelProps) {
+export function TicketConversationPanel({ selectedTicket, keyboardHeight, onBack, isEmp, isTicketLiveWithHR, isPrivileged, canCloseOwnTicket, isClosed, handleCloseTicket, updatingTicketStatusId, handleReopenTicket, canForwardToHrAdmin, openForward, handleInspectApplicant, nameFor, currentEmail, userProfile, profileFor, role, ticketSeenState, onOpenImage, typingNames, scrollRef, isAdmin, onReplySent }: TicketConversationPanelProps) {
   return (
     <div
       className={`lg:col-span-7 ${!selectedTicket ? 'hidden lg:block' : 'block fixed inset-0 z-40 bg-white lg:static lg:z-auto lg:bg-transparent'}`}
@@ -48,7 +48,7 @@ export function TicketConversationPanel({ selectedTicket, keyboardHeight, setSel
         <div className="border-0 lg:border border-slate-200 overflow-hidden flex flex-col h-full lg:h-[calc(100vh-220px)] lg:min-h-[560px] lg:rounded-xl bg-white">
           {/* Header. The top padding clears the phone's status bar and notch (the panel is full-screen on a phone). */}
           <div className="px-3.5 lg:px-5 pt-[max(20px,env(safe-area-inset-top))] pb-2.5 lg:pb-4 bg-slate-50 border-b border-slate-200 flex items-center gap-2">
-            <IconButton label="Back to tickets" size="sm" className="lg:hidden" onClick={() => setSelectedTicket(null)}><ArrowLeft className="h-5 w-5" /></IconButton>
+            <IconButton label="Back to tickets" size="sm" className="lg:hidden" onClick={onBack}><ArrowLeft className="h-5 w-5" /></IconButton>
             <div className="min-w-0 flex-1">
               <div className="flex items-center justify-between gap-2">
                 <h3 className="font-bold text-slate-900 text-sm flex items-center gap-2 truncate min-w-0">

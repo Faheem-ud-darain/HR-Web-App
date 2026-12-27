@@ -8,6 +8,7 @@ import { PlusIcon as Plus } from '@/components/ui/icons';
 import { ImageLightbox } from '@/components/ui/ImageLightbox';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { pushModal, popModal } from '@/lib/modalStack';
+import { useBackToClose } from '@/lib/useBackToClose';
 import { useNativeKeyboard } from '@/hooks/useNativeKeyboard';
 import { Button } from '@/components/ui/Button';
 import { useSessionEmail } from '@/lib/useSession';
@@ -56,6 +57,9 @@ export function TicketsView({ role }: TicketsViewProps) {
       return () => popModal();
     }
   }, [hasSelectedTicket]);
+
+  // On a phone, Back (browser, swipe or Android button) returns from the ticket to the list.
+  const closeTicket = useBackToClose(hasSelectedTicket, () => setSelectedTicket(null));
 
   const isTechnicalTeam = isTechnicalSupportMember(userProfile?.teams);
   const isPrivileged = role === 'hr' || role === 'admin' || isTechnicalTeam;
@@ -239,7 +243,7 @@ export function TicketsView({ role }: TicketsViewProps) {
         <TicketConversationPanel
           selectedTicket={selectedTicket}
           keyboardHeight={keyboardHeight}
-          setSelectedTicket={setSelectedTicket}
+          onBack={closeTicket}
           isEmp={isEmp}
           isTicketLiveWithHR={isTicketLiveWithHR}
           isPrivileged={isPrivileged}

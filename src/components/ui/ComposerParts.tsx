@@ -3,7 +3,7 @@
 import React from 'react';
 import { PaperclipIcon as Paperclip, FileTextIcon as FileText, XIcon as X, PaperPlaneRightIcon as Send, CircleNotchIcon as Loader2 } from '@/components/ui/icons';
 import { IconButton } from '@/components/ui/IconButton';
-import { isNativeMobileApp } from '@/lib/trackerSetup';
+import { isMobileDevice } from '@/lib/trackerSetup';
 
 // Pieces shared by the chat and ticket message boxes.
 
@@ -16,9 +16,9 @@ export const COMPOSER_FIELD = 'flex-1 flex items-center bg-slate-50 border borde
 /** The text box itself: 14px, at least as large as the messages above it. */
 export const COMPOSER_TEXT = 'flex-1 w-full bg-transparent py-2.5 px-3 text-sm outline-none text-slate-900 placeholder:text-slate-500 resize-none min-h-10';
 
-/** Enter sends on a desktop keyboard (Shift+Enter makes a new line). On the phone app Enter always makes a
- *  new line, because a phone keyboard has no Shift key to combine it with. */
-export const enterSends = (e: React.KeyboardEvent): boolean => e.key === 'Enter' && !e.shiftKey && !isNativeMobileApp();
+/** Enter sends on a desktop keyboard (Shift+Enter makes a new line). On a phone or tablet (app or browser) Enter
+ *  always makes a new line, because a phone keyboard has no Shift key to combine it with. */
+export const enterSends = (e: React.KeyboardEvent): boolean => e.key === 'Enter' && !e.shiftKey && !isMobileDevice();
 
 export function AttachButton({ inputRef, onPick, accept, title = 'Attach a file', className = '' }: {
   inputRef: React.RefObject<HTMLInputElement | null>;
