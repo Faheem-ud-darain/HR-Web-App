@@ -18,7 +18,7 @@ export const SELF_EDITABLE_KEYS = [
 
 // Named so the error can say "you may not change this" (403) rather than "unknown field" (400).
 export const HR_CONTROLLED_KEYS = [
-  'approvalStatus', 'approvalReviewedBy', 'approvalReviewedAt', 'approvalRejectionReason',
+  'approvalStatus', 'approvalReviewedBy', 'approvalReviewedAt', 'approvalRejectionReason', 'approvalChanges',
   'role', 'baseSalary', 'salaryStartDate', 'region', 'joinedDate', 'fullName', 'email', 'password',
   'teams', 'isTeamLead', 'leadTeams', 'isWarehouseLead', 'managedWarehouses', 'assignedWarehouses',
   'jobTitle', 'gender', 'alias', 'accountCreationDate', 'lastIncrementProcessedYear', 'mustChangePassword',

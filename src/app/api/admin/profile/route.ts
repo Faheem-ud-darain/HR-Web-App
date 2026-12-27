@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { cleanChangeRequests } from '@/lib/core/onboarding';
 import { requireSession, hashPassword, isBcryptHash } from '@/lib/serverAuth';
 import {
   adminUpdateProfile,
@@ -180,6 +181,7 @@ export async function PUT(request: Request) {
     if (action === 'approveOnboarding') {
       await adminMergeExtras(profileId, {
         approvalStatus: 'approved',
+        approvalChanges: [],
         approvalReviewedBy: session!.email,
         approvalReviewedAt: new Date().toISOString(),
         // Plan 013 step 2: approval is the point where the employee is
@@ -197,6 +199,7 @@ export async function PUT(request: Request) {
         approvalReviewedBy: session!.email,
         approvalReviewedAt: new Date().toISOString(),
         approvalRejectionReason: body.rejectionReason || '',
+        approvalChanges: cleanChangeRequests(body.changes),
       });
       return NextResponse.json({ ok: true });
     }

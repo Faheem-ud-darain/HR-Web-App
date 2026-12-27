@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { requireSession, verifyPassword, hashPassword } from '@/lib/serverAuth';
 import type { PbRow } from '@/lib/pbTypes';
 import { classifySelfProfilePatch } from '@/lib/profileSelfFields';
-import { DOCS_BUDGET_BYTES, overBudgetMessage, storedDocsBytes } from '@/lib/core/onboarding';
+import { DOCS_BUDGET_BYTES, cleanChangeRequests, missingResubmissions, overBudgetMessage, storedDocsBytes } from '@/lib/core/onboarding';
 import {
   adminFindProfileByEmail,
   adminUpdateProfile,
@@ -135,6 +135,13 @@ export async function PATCH(request: Request) {
       return NextResponse.json({ ok: true });
     }
 
+    // Someone HR sent back must send every item HR marked. Checked before anything is written.
+    const current = checked.submitsOnboarding ? await adminGetExtras(profile.id) : null;
+    if (current?.approvalStatus === 'rejected' && body.onboardingCompleted !== true) {
+      const missing = missingResubmissions(cleanChangeRequests(current.approvalChanges), body);
+      if (missing.length > 0) return NextResponse.json({ error: `Still needed: ${missing.join(', ')}.` }, { status: 400 });
+    }
+
     // The documents (CV, identity scans, passport) share one stored record with a size limit. Check that BEFORE
     // anything is written, so a too-large file cannot leave the bank details or phones half-saved.
     const docUpdates: PbRow = {};
@@ -162,22 +169,23 @@ export async function PATCH(request: Request) {
     for (const key of KV_EXTRA_KEYS) {
       if (body[key] !== undefined) extraUpdates[key] = body[key];
     }
-    if (checked.submitsOnboarding) {
-      // Server decides the status: 'pending' (HR/Admin approve or reject elsewhere). An already
-      // approved profile is left approved.
-      const current = await adminGetExtras(profile.id);
-      if (current.approvalStatus !== 'approved') extraUpdates.approvalStatus = 'pending';
-    }
-    if (Object.keys(extraUpdates).length > 0) {
-      await adminMergeExtras(profile.id, extraUpdates);
-    }
-
     if (Object.keys(docUpdates).length > 0) {
       await adminMergeDocs(profile.id, docUpdates, existingDocs);
     }
 
     if (body.profilePicture !== undefined) {
       await adminUploadProfilePicture(profile.id, body.profilePicture);
+    }
+
+    // Written last, so a submission only reaches HR once everything in it has been saved.
+    if (current && current.approvalStatus !== 'approved') {
+      // Server decides the status: 'pending' (HR/Admin approve or reject elsewhere). An already
+      // approved profile is left approved.
+      extraUpdates.approvalStatus = 'pending';
+      extraUpdates.approvalChanges = [];
+    }
+    if (Object.keys(extraUpdates).length > 0) {
+      await adminMergeExtras(profile.id, extraUpdates);
     }
 
     return NextResponse.json({ ok: true });

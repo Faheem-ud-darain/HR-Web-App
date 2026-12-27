@@ -7,6 +7,7 @@
 // hrData.ts monolith (plan 014). See plans/014-split-hrdata-monolith.md.
 
 'use client';
+import { describeChanges, type ChangeRequest } from '../core/onboarding';
 import { OVERLAY_KEYS, PROFILE_DOC_KEYS, fromProfileFields } from '../profileFields';
 import { useQuery } from '@tanstack/react-query';
 import { pb } from '../pocketbase';
@@ -282,9 +283,9 @@ export async function approveOnboardingServer(profile: Profile, _reviewerEmail?:
   await hrActions.addNotification(profile.email, 'employee', 'Your onboarding documents were approved — your dashboard is now unlocked!');
 }
 
-export async function rejectOnboardingServer(profile: Profile, _reviewerEmail: string, reason: string): Promise<void> {
-  await adminProfileRequest('PUT', { action: 'rejectOnboarding', profileId: profile.id, rejectionReason: reason });
-  await hrActions.addNotification(profile.email, 'employee', `Your onboarding documents need another look: ${reason}`);
+export async function rejectOnboardingServer(profile: Profile, _reviewerEmail: string, reason: string, changes: ChangeRequest[] = []): Promise<void> {
+  await adminProfileRequest('PUT', { action: 'rejectOnboarding', profileId: profile.id, rejectionReason: reason, changes });
+  await hrActions.addNotification(profile.email, 'employee', `Your onboarding documents need another look: ${describeChanges(changes, reason)}`);
 }
 
 export async function resetPasswordServer(profileId: string, newPassword: string): Promise<void> {

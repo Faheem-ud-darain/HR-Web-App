@@ -3,13 +3,12 @@
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { hrActions, updateProfileSelf, type Profile } from '@/lib/hrData';
-import { compressImageToWebP, fileToDataUrl, MAX_DOCUMENT_IMAGE_BYTES, validatePdfSize } from '@/lib/imageCompressor';
+import { readDocument, type UploadedDoc as Doc } from './readDocument';
 import {
-  DOCS_BUDGET_BYTES, docsBytes, documentPages, identityScansNeeded, isPdf, overBudgetMessage, validateBankDetails, validateSignature,
+  DOCS_BUDGET_BYTES, docsBytes, documentPages, identityScansNeeded, validateBankDetails, validateSignature,
 } from '@/lib/core/onboarding';
 
 export type PolicyKey = 'conduct' | 'handbook' | 'privacy';
-type Doc = { name: string; data: string };
 type Busy = 'cv' | 'identity' | 'passport' | null;
 
 // Everything the onboarding wizard remembers and does: the step it is on, what has been typed and uploaded, the rules
@@ -41,24 +40,13 @@ export function useOnboardingForm(profile: Profile) {
   // How much of the documents' shared size budget is left when `except` is not counted (the file being replaced).
   const budgetLeft = (except?: Doc | null) => DOCS_BUDGET_BYTES - docsBytes(cv?.data, ...identity.map(d => d.data), passport?.data) + (except ? except.data.length : 0);
 
-  // Reads one chosen file into a stored document: a PDF as it is, an image squeezed to fit what is left of the budget.
-  const readDocument = async (file: File, kind: 'pdf' | 'image', except?: Doc | null): Promise<Doc | null> => {
+  // Reads one chosen file within what is left of the budget, showing why when it cannot be used.
+  const read1 = async (file: File, kind: 'pdf' | 'image', except?: Doc | null): Promise<Doc | null> => {
     setError('');
-    const left = budgetLeft(except);
     try {
-      if (kind === 'pdf') {
-        if (!isPdf(file)) { setError('The CV must be a PDF file.'); return null; }
-        const tooBig = validatePdfSize(file);
-        if (tooBig) { setError(tooBig); return null; }
-        const data = await fileToDataUrl(file);
-        if (data.length > left) { setError(overBudgetMessage(left)); return null; }
-        return { name: file.name, data };
-      }
-      if (left < 20_000) { setError(overBudgetMessage(left)); return null; }
-      return { name: file.name, data: await compressImageToWebP(file, 0.75, Math.min(MAX_DOCUMENT_IMAGE_BYTES, left)) };
+      return await readDocument(file, kind, budgetLeft(except));
     } catch (err) {
       console.error('Reading a document failed:', err);
-      // compressImageToWebP says what is wrong (a HEIC photo, a file too big to shrink) in words worth showing.
       setError(err instanceof Error ? err.message : 'Could not read that file. Please try again.');
       return null;
     }
@@ -68,7 +56,7 @@ export function useOnboardingForm(profile: Profile) {
   const pick = (kind: Exclude<Busy, null>, format: 'pdf' | 'image', store: (doc: Doc) => void, except?: Doc | null) => async (file: File | undefined) => {
     if (!file) return;
     setBusy(kind);
-    const doc = await readDocument(file, format, except);
+    const doc = await read1(file, format, except);
     setBusy(null);
     if (doc) store(doc);
   };

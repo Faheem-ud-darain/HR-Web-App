@@ -23,6 +23,41 @@ export function matchesOnboardingTab(e: Subject, tab: OnboardingTab): boolean {
 // Documents can be reviewed once the person has submitted (or been rejected) or has completed onboarding.
 export const canReviewDocuments = (e: Subject): boolean => e.approvalStatus === 'pending' || e.approvalStatus === 'rejected' || !!e.onboardingCompleted;
 
+// ── What HR asks to have sent again ─────────────────────────────────────────────────────────────────────────────
+
+/** The parts of a submission HR can send back, with the fields that count as sending each one again. */
+export const CHANGE_ITEMS = {
+  bank: { label: 'Bank details', fields: ['bankName', 'accountNumber'] },
+  picture: { label: 'Profile picture', fields: ['profilePicture'] },
+  cv: { label: 'CV', fields: ['cvFileData'] },
+  identity: { label: 'Identity document', fields: ['identityDocs'] },
+  passport: { label: 'Passport', fields: ['passportFileData'] },
+} as const;
+export type ChangeItem = keyof typeof CHANGE_ITEMS;
+export interface ChangeRequest { item: ChangeItem; reason: string }
+
+/** Only well-formed requests: a known item, once, with a reason. Anything else is dropped. */
+export function cleanChangeRequests(raw: unknown): ChangeRequest[] {
+  if (!Array.isArray(raw)) return [];
+  const byItem = new Map<ChangeItem, ChangeRequest>();
+  for (const r of raw as { item?: unknown; reason?: unknown }[]) {
+    if (typeof r?.item !== 'string' || !Object.hasOwn(CHANGE_ITEMS, r.item) || typeof r.reason !== 'string') continue;
+    const reason = r.reason.trim().slice(0, 500);
+    if (reason) byItem.set(r.item as ChangeItem, { item: r.item as ChangeItem, reason });
+  }
+  return [...byItem.values()];
+}
+
+/** The names of the requested items that this submission does not send again. */
+export function missingResubmissions(requests: ChangeRequest[], sent: Record<string, unknown>): string[] {
+  const given = (v: unknown) => (Array.isArray(v) ? v.length > 0 : typeof v === 'string' && v.trim() !== '');
+  return requests.filter(r => !CHANGE_ITEMS[r.item].fields.every(f => given(sent[f]))).map(r => CHANGE_ITEMS[r.item].label);
+}
+
+/** One line for a notification: "CV: the last page is missing; Bank details: wrong IBAN". */
+export const describeChanges = (requests: ChangeRequest[], note: string): string =>
+  [...requests.map(r => `${CHANGE_ITEMS[r.item].label}: ${r.reason}`), note.trim()].filter(Boolean).join('; ');
+
 // ── The employee's own onboarding wizard ────────────────────────────────────────────────────────────────────────
 // Plain rules for what the wizard asks for and accepts, kept out of the screens so they can be tested.
 
