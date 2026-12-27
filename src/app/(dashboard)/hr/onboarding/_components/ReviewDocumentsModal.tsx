@@ -45,7 +45,7 @@ const Field = ({ label, value }: { label: string; value: string }) => (
 export function ReviewDocumentsModal({ employee, onDone, onClose }: { employee: Profile; onDone: () => Promise<unknown> | void; onClose: () => void }) {
   const { data: docs } = useProfileDocuments(employee.id);
   const [rejecting, setRejecting] = useState(false);
-  const [reason, setReason] = useState(employee.approvalRejectionReason || '');
+  const [reason, setReason] = useState(employee.approvalStatus === 'rejected' ? employee.approvalRejectionReason || '' : ''); // an old note is not sent again
   // The items marked to be sent again: present (with the reason typed so far) while ticked.
   const [marked, setMarked] = useState<Partial<Record<ChangeItem, string>>>(() => Object.fromEntries(cleanChangeRequests(employee.approvalChanges).map(c => [c.item, c.reason])));
   const [busy, setBusy] = useState(false);

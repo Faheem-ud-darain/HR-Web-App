@@ -137,9 +137,18 @@ export async function PATCH(request: Request) {
 
     // Someone HR sent back must send every item HR marked. Checked before anything is written.
     const current = checked.submitsOnboarding ? await adminGetExtras(profile.id) : null;
-    if (current?.approvalStatus === 'rejected' && body.onboardingCompleted !== true) {
-      const missing = missingResubmissions(cleanChangeRequests(current.approvalChanges), body);
+    // Only the redo-the-whole-wizard path (no items marked, or onboarding not yet completed) is exempt.
+    const asked = current?.approvalStatus === 'rejected' ? cleanChangeRequests(current.approvalChanges) : [];
+    if (asked.length > 0 && (profile.onboarding_completed || body.onboardingCompleted !== true)) {
+      const missing = missingResubmissions(asked, body, profile.region);
       if (missing.length > 0) return NextResponse.json({ error: `Still needed: ${missing.join(', ')}.` }, { status: 400 });
+    }
+
+    if (body.onboardingCompleted === false) {
+      const extras = current ?? await adminGetExtras(profile.id);
+      if (cleanChangeRequests(extras.approvalChanges).length > 0) {
+        return NextResponse.json({ error: 'Send the items HR asked for instead.' }, { status: 400 });
+      }
     }
 
     // The documents (CV, identity scans, passport) share one stored record with a size limit. Check that BEFORE
@@ -161,6 +170,9 @@ export async function PATCH(request: Request) {
     for (const [clientKey, pbKey] of Object.entries(REAL_FIELD_MAP)) {
       if (body[clientKey] !== undefined) realFields[pbKey] = body[clientKey];
     }
+    // Finishing onboarding opens the dashboard unless a status says otherwise, so that flag is saved after everything else.
+    const completes = realFields.onboarding_completed === true;
+    if (completes) delete realFields.onboarding_completed;
     if (Object.keys(realFields).length > 0) {
       await adminUpdateProfile(profile.id, realFields);
     }
@@ -187,6 +199,7 @@ export async function PATCH(request: Request) {
     if (Object.keys(extraUpdates).length > 0) {
       await adminMergeExtras(profile.id, extraUpdates);
     }
+    if (completes) await adminUpdateProfile(profile.id, { onboarding_completed: true });
 
     return NextResponse.json({ ok: true });
   } catch (err) {

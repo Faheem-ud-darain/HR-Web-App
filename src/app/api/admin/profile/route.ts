@@ -6,7 +6,7 @@ import {
   adminUploadProfilePicture,
   adminUpsertByField,
   adminDeleteByField,
-  adminMergeExtras,
+  adminMergeExtras, adminGetExtras,
   adminMergeDocs,
   adminGetProfileIdentity,
   pbAdminFetch,
@@ -179,6 +179,9 @@ export async function PUT(request: Request) {
 
   try {
     if (action === 'approveOnboarding') {
+      // `false` is only ever written when the person changes their own password, so someone approved again after
+      // HR asked for changes is not made to change it a second time.
+      const changedPassword = (await adminGetExtras(profileId)).mustChangePassword === false;
       await adminMergeExtras(profileId, {
         approvalStatus: 'approved',
         approvalChanges: [],
@@ -188,7 +191,7 @@ export async function PUT(request: Request) {
         // expected to stop using the HR-issued temp password — force a
         // change on their next login rather than leaving it open-ended.
         // Cleared by /api/profile/me's change-password path once they do.
-        mustChangePassword: true,
+        mustChangePassword: !changedPassword,
       });
       return NextResponse.json({ ok: true });
     }

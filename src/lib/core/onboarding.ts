@@ -49,9 +49,13 @@ export function cleanChangeRequests(raw: unknown): ChangeRequest[] {
 }
 
 /** The names of the requested items that this submission does not send again. */
-export function missingResubmissions(requests: ChangeRequest[], sent: Record<string, unknown>): string[] {
-  const given = (v: unknown) => (Array.isArray(v) ? v.length > 0 : typeof v === 'string' && v.trim() !== '');
-  return requests.filter(r => !CHANGE_ITEMS[r.item].fields.every(f => given(sent[f]))).map(r => CHANGE_ITEMS[r.item].label);
+export function missingResubmissions(requests: ChangeRequest[], sent: Record<string, unknown>, region?: Profile['region']): string[] {
+  const text = (v: unknown) => typeof v === 'string' && v.trim() !== '';
+  // Identity is a list of scans, and every scan the region needs must be there. The rest are single pieces of text.
+  const given = (field: string, v: unknown) => (field === 'identityDocs'
+    ? Array.isArray(v) && v.length >= identityScansNeeded(region) && v.every(d => text((d as { data?: unknown } | null)?.data))
+    : text(v));
+  return requests.filter(r => !CHANGE_ITEMS[r.item].fields.every(f => given(f, sent[f]))).map(r => CHANGE_ITEMS[r.item].label);
 }
 
 /** One line for a notification: "CV: the last page is missing; Bank details: wrong IBAN". */
