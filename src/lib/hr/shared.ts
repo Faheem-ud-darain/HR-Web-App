@@ -450,8 +450,18 @@ export async function pbGetIdSetMap(collection: string, field: string, readScope
   return cloneMap(map);
 }
 
-export async function pbMarkIdsInField(collection: string, field: string, entityIds: string[], email: string): Promise<void> {
-  if (!email || entityIds.length === 0) return;
+// One write at a time per row from this tab: two that read the same row would each save without the other's ids.
+const markQueue = new Map<string, Promise<unknown>>();
+
+export function pbMarkIdsInField(collection: string, field: string, entityIds: string[], email: string, onBefore?: (ids: string[]) => void): Promise<void> {
+  if (!email || entityIds.length === 0) return Promise.resolve();
+  const key = `${collection}:${email.toLowerCase()}`;
+  const next = (markQueue.get(key) ?? Promise.resolve()).catch(() => {}).then(() => markIds(collection, field, entityIds, email, onBefore));
+  markQueue.set(key, next);
+  return next;
+}
+
+async function markIds(collection: string, field: string, entityIds: string[], email: string, onBefore?: (ids: string[]) => void): Promise<void> {
   const emailLower = email.toLowerCase();
   let existing: PbJson = null;
   try {
@@ -461,6 +471,7 @@ export async function pbMarkIdsInField(collection: string, field: string, entity
     existing = null;
   }
   const current: string[] = existing && Array.isArray(existing[field]) ? existing[field] : [];
+  onBefore?.(current); // handed over before the write, so a failed or unanswered write cannot lose it
   const merged = Array.from(new Set([...current, ...entityIds]));
   if (existing) {
     if (merged.length === current.length) return; // nothing new to persist

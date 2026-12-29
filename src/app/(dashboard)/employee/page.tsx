@@ -474,27 +474,26 @@ export default function EmployeeDashboard() {
   // the two can never silently disagree about who an announcement is for.
   const myAnnouncements = announcements.filter(ann => isAnnouncementForProfile(ann, userProfile));
 
-  // Unread-announcement highlighting: snapshot the read map once per visit
-  // (announcementSeenRef guards against re-snapshotting on background
-  // refetches) so an announcement that was unread when the page loaded stays
-  // visibly highlighted for the whole visit — see the state comment above.
-  // markAnnouncementsSeen is safe to call every time this list changes since
-  // it no-ops for anyone already recorded as having seen a given
-  // announcement.
+  // Unread-announcement highlighting: keep what had been viewed before this visit (announcementSeenRef guards against
+  // replacing it later), so an announcement that was unread when the page loaded stays visibly highlighted for the whole
+  // visit — see the state comment above. markAnnouncementsSeen hands that over before it writes, and writes nothing when
+  // all are recorded, so it is safe to call every time this list changes and to repeat after a dropped connection.
   useEffect(() => {
     const email = userProfile?.email;
     if (!email || myAnnouncements.length === 0) return;
-    // Read first, then mark: after a failed read nothing is marked, so the retry still sees what was unread on arrival.
-    void (async () => {
-      if (!announcementSeenRef.current) {
-        const map = await hrActions.getAnnouncementReadMap();
-        if (!announcementSeenRef.current) {
-          announcementSeenRef.current = true;
-          setAnnouncementReadMap(map);
-        }
-      }
-      await hrActions.markAnnouncementsSeen(myAnnouncements, email);
-    })().catch(ignoreNoReply);
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    let left = false;
+    const onArrival = (before: Record<string, string[]>) => {
+      if (announcementSeenRef.current) return;
+      announcementSeenRef.current = true;
+      setAnnouncementReadMap(before);
+    };
+    const mark = () => void hrActions.markAnnouncementsSeen(myAnnouncements, email, onArrival).catch(err => {
+      ignoreNoReply(err);
+      if (!left) retry = setTimeout(mark, 30_000);
+    });
+    mark();
+    return () => { left = true; clearTimeout(retry); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [myAnnouncements.length, userProfile?.email]);
 
