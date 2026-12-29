@@ -22,7 +22,7 @@ export const PROFILE_DOC_KEYS: (keyof Profile)[] = ['cvFileName', 'cvFileData', 
 export const OVERLAY_KEYS: (keyof Profile)[] = [
   'offboarded', 'offboardDate', 'offboardingStatus', 'lastIncrementProcessedYear',
   'accountCreationDate', 'alias', 'approvalStatus', 'approvalReviewedBy',
-  'approvalReviewedAt', 'approvalRejectionReason', 'personalPhone', 'companyPhone',
+  'approvalReviewedAt', 'approvalRejectionReason', 'approvalChanges', 'personalPhone', 'companyPhone',
   'exemptFromAbsenceCheck', 'partTime', 'reservedSalaryBalance', 'manualReservedAmount', 'manualReservedNote',
 ];
 

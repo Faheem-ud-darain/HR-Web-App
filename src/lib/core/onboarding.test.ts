@@ -1,3 +1,4 @@
+import { cleanChangeRequests, missingResubmissions } from './onboarding';
 import { describe, expect, it } from 'vitest';
 import { DOCS_BUDGET_BYTES, storedDocsBytes, bankIdLabel, canReviewDocuments, docsBytes, documentPages, identityScansNeeded, isPdf, matchesOnboardingTab, onboardingStatus, overBudgetMessage, validateBankDetails, validateSignature } from './onboarding';
 
@@ -91,5 +92,18 @@ describe('documents', () => {
     expect(storedDocsBytes(null)).toBe(0);
     expect(storedDocsBytes({ a: 'xyz' })).toBe(JSON.stringify({ a: 'xyz' }).length);
     expect(overBudgetMessage(-5)).toMatch(/about 0 KB/);
+  });
+});
+
+describe('change requests', () => {
+  it('keeps only known items that have a reason, one each', () => {
+    expect(cleanChangeRequests([{ item: 'cv', reason: ' old ' }, { item: 'cv', reason: 'two pages missing' }, { item: 'bank', reason: ' ' }, { item: 'salary', reason: 'x' }, { item: 'toString', reason: 'x' }, null]))
+      .toEqual([{ item: 'cv', reason: 'two pages missing' }]);
+    expect(cleanChangeRequests(undefined)).toEqual([]);
+  });
+  it('names what a resubmission leaves out', () => {
+    const asked = cleanChangeRequests([{ item: 'bank', reason: 'x' }, { item: 'identity', reason: 'y' }]);
+    expect(missingResubmissions(asked, { bankName: 'B', accountNumber: '1', iban: '021000021', identityDocs: [] })).toEqual(['Identity document']);
+    expect(missingResubmissions(asked, { bankName: 'B', accountNumber: '1', iban: '021000021', identityDocs: [{ name: 'a', data: 'd' }] }, 'USA')).toEqual([]);
   });
 });

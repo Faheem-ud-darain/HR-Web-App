@@ -1,11 +1,12 @@
 import { NextResponse } from 'next/server';
+import { cleanChangeRequests } from '@/lib/core/onboarding';
 import { requireSession, hashPassword, isBcryptHash } from '@/lib/serverAuth';
 import {
   adminUpdateProfile,
   adminUploadProfilePicture,
   adminUpsertByField,
   adminDeleteByField,
-  adminMergeExtras,
+  adminMergeExtras, adminGetExtras,
   adminMergeDocs,
   adminGetProfileIdentity,
   pbAdminFetch,
@@ -132,6 +133,8 @@ export async function POST(request: Request) {
       }
       const hashed = await hashPassword(newPassword);
       await adminUpdateProfile(profileId, { password: hashed });
+      // No longer a password the person chose, so the next approval asks them to change it again.
+      await adminMergeExtras(profileId, { mustChangePassword: null });
     }
 
     if (Object.keys(overlay).length > 0) {
@@ -178,15 +181,20 @@ export async function PUT(request: Request) {
 
   try {
     if (action === 'approveOnboarding') {
+      // `false` is only ever written when the person changes their own password, so someone approved again after
+      // HR asked for changes is not made to change it a second time.
+      const changedPassword = (await adminGetExtras(profileId)).mustChangePassword === false;
       await adminMergeExtras(profileId, {
         approvalStatus: 'approved',
+        approvalChanges: [],
         approvalReviewedBy: session!.email,
         approvalReviewedAt: new Date().toISOString(),
         // Plan 013 step 2: approval is the point where the employee is
         // expected to stop using the HR-issued temp password — force a
         // change on their next login rather than leaving it open-ended.
-        // Cleared by /api/profile/me's change-password path once they do.
-        mustChangePassword: true,
+        // Cleared by /api/profile/me's change-password path once they do. Left out, not written as
+        // false, when already done: a password reset happening right now must keep its `true`.
+        ...(changedPassword ? {} : { mustChangePassword: true }),
       });
       return NextResponse.json({ ok: true });
     }
@@ -197,6 +205,7 @@ export async function PUT(request: Request) {
         approvalReviewedBy: session!.email,
         approvalReviewedAt: new Date().toISOString(),
         approvalRejectionReason: body.rejectionReason || '',
+        approvalChanges: cleanChangeRequests(body.changes),
       });
       return NextResponse.json({ ok: true });
     }

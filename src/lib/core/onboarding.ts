@@ -23,6 +23,49 @@ export function matchesOnboardingTab(e: Subject, tab: OnboardingTab): boolean {
 // Documents can be reviewed once the person has submitted (or been rejected) or has completed onboarding.
 export const canReviewDocuments = (e: Subject): boolean => e.approvalStatus === 'pending' || e.approvalStatus === 'rejected' || !!e.onboardingCompleted;
 
+// ── What HR asks to have sent again ─────────────────────────────────────────────────────────────────────────────
+
+/** The parts of a submission HR can send back, with the fields that count as sending each one again. */
+export const CHANGE_ITEMS = {
+  bank: { label: 'Bank details', fields: ['bankName', 'accountNumber'] },
+  picture: { label: 'Profile picture', fields: ['profilePicture'] },
+  cv: { label: 'CV', fields: ['cvFileData'] },
+  identity: { label: 'Identity document', fields: ['identityDocs'] },
+  passport: { label: 'Passport', fields: ['passportFileData'] },
+} as const;
+export type ChangeItem = keyof typeof CHANGE_ITEMS;
+export interface ChangeRequest { item: ChangeItem; reason: string }
+
+/** Only well-formed requests: a known item, once, with a reason. Anything else is dropped. */
+export function cleanChangeRequests(raw: unknown): ChangeRequest[] {
+  if (!Array.isArray(raw)) return [];
+  const byItem = new Map<ChangeItem, ChangeRequest>();
+  for (const r of raw as { item?: unknown; reason?: unknown }[]) {
+    if (typeof r?.item !== 'string' || !Object.hasOwn(CHANGE_ITEMS, r.item) || typeof r.reason !== 'string') continue;
+    const reason = r.reason.trim().slice(0, 500);
+    if (reason) byItem.set(r.item as ChangeItem, { item: r.item as ChangeItem, reason });
+  }
+  return [...byItem.values()];
+}
+
+/** The names of the requested items that this submission does not send again. */
+export function missingResubmissions(requests: ChangeRequest[], sent: Record<string, unknown>, region?: Profile['region']): string[] {
+  const text = (v: unknown) => typeof v === 'string' && v.trim() !== '';
+  // Identity is a list of scans, and every scan the region needs must be there. The rest are single pieces of text.
+  const given = (field: string, v: unknown) => (field === 'identityDocs'
+    ? Array.isArray(v) && v.length >= identityScansNeeded(region) && v.every(d => text((d as { data?: unknown } | null)?.data))
+    : text(v));
+  // The routing number or IBAN goes with the bank details, except for a wallet, which has none.
+  const bankIdMissing = () => (isUsa(region) || !isMobileWallet(String(sent.bankName ?? ''))) && !text(sent.iban);
+  return requests
+    .filter(r => !CHANGE_ITEMS[r.item].fields.every(f => given(f, sent[f])) || (r.item === 'bank' && bankIdMissing()))
+    .map(r => CHANGE_ITEMS[r.item].label);
+}
+
+/** One line for a notification: "CV: the last page is missing; Bank details: wrong IBAN". */
+export const describeChanges = (requests: ChangeRequest[], note: string): string =>
+  [...requests.map(r => `${CHANGE_ITEMS[r.item].label}: ${r.reason}`), note.trim()].filter(Boolean).join('; ');
+
 // ── The employee's own onboarding wizard ────────────────────────────────────────────────────────────────────────
 // Plain rules for what the wizard asks for and accepts, kept out of the screens so they can be tested.
 
@@ -45,6 +88,11 @@ export const DOCS_BUDGET_BYTES = 7_900_000;
 export const DOCS_BUDGET_MB = Math.round(DOCS_BUDGET_BYTES / 1.37 / 1048576);
 /** The size, in the same units as the budget, of a person's whole stored documents record (what the database measures). */
 export const storedDocsBytes = (docs: object | null | undefined): number => (docs ? JSON.stringify(docs).length : 0);
+/** How much of the budget each stored document takes, so a replacement can be sized against the ones being kept. */
+export function docSizesByItem(docs: Record<string, unknown> | null | undefined): { cv: number; identity: number; passport: number } {
+  const size = (...keys: string[]) => keys.reduce((sum, key) => sum + (docs?.[key] ? JSON.stringify(docs[key]).length : 0), 0);
+  return { cv: size('cvFileName', 'cvFileData'), identity: size('identityDocs'), passport: size('passportFileName', 'passportFileData') };
+}
 /** The size of some base64 documents added together. */
 export const docsBytes = (...parts: (string | null | undefined)[]): number => parts.reduce((sum, p) => sum + (p ? p.length : 0), 0);
 /** The message for a file that does not fit what is left of the budget. */
