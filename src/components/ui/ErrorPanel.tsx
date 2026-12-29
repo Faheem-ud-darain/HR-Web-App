@@ -15,7 +15,14 @@ export function ErrorPanel({ error, onRetry, fullScreen = false }: { error: Erro
     const sent = reportCrash(error, fullScreen ? 'app' : 'dashboard'); // HR sees what crashed, on whose device, without the person having to explain
     // Only load the page again once the report is sent or kept on the device (its own time limits end that wait), or it is lost.
     let left = false; // they opened another page meanwhile: leave it alone
-    void sent.then(whenProblemReportClosed).then(() => (left ? false : reloadOnceForStaleBuild(error, () => left || isProblemReportShowing())));
+    const recover = async (): Promise<void> => {
+      await whenProblemReportClosed();
+      if (left) return;
+      const reloading = await reloadOnceForStaleBuild(error, () => left || isProblemReportShowing());
+      // The popup opened while the server was being asked: try again when it closes.
+      if (!reloading && !left && isProblemReportShowing()) await recover();
+    };
+    void sent.then(recover);
     return () => { left = true; };
   }, [error, fullScreen]);
 

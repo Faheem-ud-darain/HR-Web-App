@@ -6,6 +6,12 @@ const target = { email: 'target@x.us', role: 'employee' };
 const updateProfile = vi.fn(async () => {});
 const created = vi.fn(async () => ({ id: 'newprofile00001' }));
 const mergeExtras = vi.fn(async (_id: string, _patch: Record<string, unknown>) => {});
+type Patch = Record<string, unknown> | ((stored: Record<string, unknown>) => Record<string, unknown>);
+// As the real one does: a function patch sees what is stored at the moment of writing; nothing to change is no write.
+const applyPatch = async (id: string, patch: Patch) => {
+  const result = typeof patch === 'function' ? patch(extras) : patch;
+  if (Object.keys(result).length) await mergeExtras(id, result);
+};
 let extras: Record<string, unknown> = {};
 
 vi.mock('@/lib/serverAuth', () => ({
@@ -18,7 +24,7 @@ vi.mock('@/lib/pbAdmin', () => ({
   adminUploadProfilePicture: vi.fn(async () => {}),
   adminUpsertByField: vi.fn(async () => {}),
   adminDeleteByField: vi.fn(async () => {}),
-  adminMergeExtras: mergeExtras,
+  adminMergeExtras: applyPatch,
   adminGetExtras: vi.fn(async () => extras),
   adminMergeDocs: vi.fn(async () => {}),
   adminGetProfileIdentity: vi.fn(async () => ({ ...target })),
@@ -108,7 +114,7 @@ describe('the forced password change', () => {
   it('is asked for again after HR replaces the password', async () => {
     session = { email: 'hr@x.us', role: 'hr' };
     await POST(req('POST', { profileId: ID, updates: { password: 'newpassword1' } }));
-    expect(mergeExtras).toHaveBeenCalledWith(ID, { mustChangePassword: null });
+    expect(mergeExtras).toHaveBeenCalledWith(ID, { mustChangePassword: true });
   });
   it('is asked for on approval, unless the person already chose their own password', async () => {
     session = { email: 'hr@x.us', role: 'hr' };

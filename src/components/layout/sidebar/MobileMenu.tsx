@@ -1,5 +1,6 @@
 'use client';
 
+import { useEscapeToClose } from '@/lib/useEscapeToClose';
 import React, { useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { AnimatePresence, LazyMotion, domAnimation, m, useReducedMotion } from 'framer-motion';
@@ -34,14 +35,12 @@ export function MobileMenu({ role, pathname, open, onClose, groups, policy, dots
   useDialogFocus(panelRef, open);
 
   // Registers as an open dialog (see modalStack.ts) and closes on Escape.
-  // On window, not document: Back arrives as an Escape dispatched on window.
   useEffect(() => {
     if (!open) return;
     pushModal();
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
-    window.addEventListener('keydown', onKey);
-    return () => { popModal(); window.removeEventListener('keydown', onKey); };
-  }, [open, onClose]);
+    return () => popModal();
+  }, [open]);
+  useEscapeToClose(open, onClose);
 
   const row = 'w-full flex items-center gap-3 px-3 min-h-11 rounded-xl text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors';
   const link = (item: NavItem) => {

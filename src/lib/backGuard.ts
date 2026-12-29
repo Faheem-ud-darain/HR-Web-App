@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
+import { usePathname } from 'next/navigation';
 import { getModalCount, subscribeModalStack } from '@/lib/modalStack';
 
 const FLAG = '__overlayOpen';
@@ -35,7 +36,7 @@ export function installBackGuard(win: Window): () => void {
     stepHref = onStep() ? win.location.href : null;
     if (left === null) return;
     if (getModalCount() > 0) {
-      win.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+      win.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }));
       // Still something open (a second dialog, or one that must be answered): give Back its step again.
       win.setTimeout(() => { if (getModalCount() > 0) addStep(); }, 0);
     } else if (!onStep() && left === win.location.href) {
@@ -50,7 +51,15 @@ export function installBackGuard(win: Window): () => void {
   };
 }
 
+let movedWithinApp = false;
+/** Whether another page of the app was open before this one. history.length cannot say: it also counts the steps
+ *  added above and the pages ahead. */
+export const hasMovedWithinApp = () => movedWithinApp;
+
 export function BackGuard() {
+  const pathname = usePathname();
+  const first = useRef(pathname);
   useEffect(() => installBackGuard(window), []);
+  useEffect(() => { if (pathname !== first.current) movedWithinApp = true; }, [pathname]);
   return null;
 }

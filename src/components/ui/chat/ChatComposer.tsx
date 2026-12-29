@@ -121,7 +121,7 @@ export function ChatComposer({ oversight, activeTeamId, activeTeam, currentUserE
           <div ref={emojiWrapperRef} className="shrink-0 max-md:order-last">
             <IconButton label="Insert emoji" size="sm" className={showEmojiPicker ? 'text-orange-600' : ''} onClick={() => setShowEmojiPicker(v => !v)}><Smile className="h-4 w-4" /></IconButton>
             {showEmojiPicker && (
-              <div className="absolute bottom-full left-3 mb-2 max-md:left-auto max-md:right-2">
+              <div className="absolute bottom-full left-3 mb-2 max-md:left-auto max-md:right-2 max-md:w-64">
                 <EmojiPicker onPick={insertEmoji} onClose={() => setShowEmojiPicker(false)} />
               </div>
             )}

@@ -7,6 +7,7 @@ import { pushModal, popModal } from '@/lib/modalStack';
 import { triggerHaptic } from '@/lib/haptics';
 import { useIsClient } from '@/lib/useIsClient';
 import { useDialogFocus } from '@/lib/useDialogFocus';
+import { useEscapeToClose } from '@/lib/useEscapeToClose';
 
 interface ModalProps {
   isOpen: boolean;
@@ -104,18 +105,11 @@ export function Modal({ isOpen, onClose, title, children, className, dismissible
   }, [exiting]);
 
   useEffect(() => {
-    const handleEscape = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && dismissible) onClose();
-    };
-    if (isOpen) {
-      document.body.style.overflow = 'hidden';
-      window.addEventListener('keydown', handleEscape);
-    }
-    return () => {
-      document.body.style.overflow = 'unset';
-      window.removeEventListener('keydown', handleEscape);
-    };
+    if (isOpen) document.body.style.overflow = 'hidden';
+    return () => { document.body.style.overflow = 'unset'; };
   }, [isOpen, onClose, dismissible]);
+
+  useEscapeToClose(isOpen, onClose, dismissible);
 
   useDialogFocus(dialogRef, isOpen && mounted, opener);
 

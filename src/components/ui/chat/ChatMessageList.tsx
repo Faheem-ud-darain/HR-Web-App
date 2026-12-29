@@ -39,7 +39,7 @@ interface ChatMessageListProps {
 
 export function ChatMessageList({ clearHeader, scrollRef, messages, messageLimit, setMessageLimit, isLoading, filteredMessages, currentUserEmail, senderLabel, emailToProfile, normEmail, canForward, openForwardModal, mentionLabels, docTagList, onOpenImage, viewersForMessage, openMessageViewers, currentUserRole, typingNames }: ChatMessageListProps) {
   return (
-    <div ref={scrollRef} role="log" aria-live="polite" aria-relevant="additions" aria-label="Messages" className={`flex-1 overflow-y-auto px-4 py-4 space-y-3 min-h-0 max-md:pb-[calc(var(--float-bottom,0px)+0.5rem)]${clearHeader ? ' max-md:pt-[calc(var(--float-top,0px)+0.5rem)]' : ''}`}>
+    <div ref={scrollRef} role="log" aria-live="polite" aria-relevant="additions" aria-label="Messages" className={`flex-1 overflow-y-auto px-4 py-4 space-y-3 min-h-0 max-md:pb-[calc(var(--float-bottom,0px)+0.5rem)] ${clearHeader ? 'max-md:pt-[calc(var(--float-top,0px)+0.5rem)]' : ''}`}>
       {messages.length >= messageLimit && (
         <div className="text-center py-2">
           <Button variant="softOrange" size="xs" className="rounded-full px-3" onClick={() => setMessageLimit(prev => prev + 50)}>Load earlier messages</Button>

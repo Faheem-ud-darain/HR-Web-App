@@ -5,6 +5,7 @@ import { Profile, displayName } from '@/lib/hrData';
 import { TeamChatView } from './TeamChatView';
 import { ChatPage } from '@/components/ui/chat/ChatPage';
 import { SearchInput } from '@/components/ui/SearchInput';
+import { GlassBack, GlassHeader, useGoBack } from '@/components/ui/GlassBar';
 
 interface DirectMessagesViewProps {
   allProfiles: Profile[];
@@ -14,6 +15,7 @@ interface DirectMessagesViewProps {
 
 export function DirectMessagesView({ allProfiles, currentUserEmail, currentUserRole }: DirectMessagesViewProps) {
   const [searchQuery, setSearchQuery] = useState('');
+  const goBack = useGoBack();
 
   // Filter out HR and Admin users so they only message regular employees/team leads
   // (or keep everyone if they want to message each other, but typically DMs are HR<->Employee)
@@ -39,7 +41,8 @@ export function DirectMessagesView({ allProfiles, currentUserEmail, currentUserR
 
   if (teams.length === 0 && !searchQuery.trim()) {
     return (
-      <div className="flex flex-col items-center justify-center h-full text-slate-500">
+      <div className="relative flex flex-col items-center justify-center h-full text-slate-500">
+        <GlassHeader className="md:hidden"><GlassBack label="Back" onClick={goBack} /></GlassHeader>
         <p>No employees found to message.</p>
       </div>
     );

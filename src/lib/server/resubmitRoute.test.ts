@@ -2,6 +2,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 // The real self-service route with the session and database mocked: someone sent back must send every marked item.
 const merge = vi.fn(async (_id: string, _patch: Record<string, unknown>) => {});
+type Patch = Record<string, unknown> | ((stored: Record<string, unknown>) => Record<string, unknown>);
+// As the real one does: a function patch sees what is stored at the moment of writing; nothing to change is no write.
+const applyPatch = async (id: string, patch: Patch) => {
+  const result = typeof patch === 'function' ? patch(extras) : patch;
+  if (Object.keys(result).length) await merge(id, result);
+};
 const update = vi.fn(async () => {});
 let extras: Record<string, unknown> = {};
 let row: Record<string, unknown> = {};
@@ -11,7 +17,7 @@ vi.mock('@/lib/pbAdmin', () => ({
   adminFindProfileByEmail: vi.fn(async () => ({ id: 'abcdefghij12345', ...row })),
   adminUpdateProfile: update,
   adminGetExtras: vi.fn(async () => extras),
-  adminMergeExtras: merge,
+  adminMergeExtras: applyPatch,
   adminMergeDocs: vi.fn(async () => {}),
   adminUploadProfilePicture: vi.fn(async () => {}),
   adminGetProfileDocs: vi.fn(async () => ({})),

@@ -28,7 +28,7 @@ export function useChatComposer({ activeTeamId, activeTeam, currentUserEmail, cu
   // the draft, so a picked suggestion replaces exactly that span.
   const [mention, setMention] = useState<{ query: string; start: number } | null>(null);
   // Profiles picked this compose session, so on send we know exactly who to notify (more reliable than re-parsing).
-  const [mentionedProfiles, setMentionedProfiles] = useState<Map<string, Profile>>(new Map());
+  const [mentionedProfiles, setMentionedProfiles] = useState<Map<string, { profile: Profile }>>(new Map());
   // "#" document tag: the same idea as a mention, for referencing a Team Document.
   const [docTag, setDocTag] = useState<{ query: string; start: number } | null>(null);
   const [draftIsAnnouncement, setDraftIsAnnouncement] = useState(false);
@@ -125,7 +125,8 @@ export function useChatComposer({ activeTeamId, activeTeam, currentUserEmail, cu
   const pickMention = (profile: Profile) => {
     if (!mention) return;
     replaceTrigger(mention.start, `@${displayName(profile, currentUserRole)} `);
-    setMentionedProfiles(prev => new Map(prev).set(profile.email.toLowerCase(), profile));
+    // A new entry each time: picking someone again while a message is sending must survive that send.
+    setMentionedProfiles(prev => new Map(prev).set(profile.email.toLowerCase(), { profile }));
     setMention(null);
   };
 
@@ -151,7 +152,8 @@ export function useChatComposer({ activeTeamId, activeTeam, currentUserEmail, cu
     const teamId = activeTeamId; // narrowed copy for the async closure below
     const senderProfile = emailToProfile.get(normEmail(currentUserEmail));
     const teamLabel = activeTeam?.name || 'Team Chat';
-    const toNotify = [...mentionedProfiles.values()];
+    const captured = [...mentionedProfiles.values()];
+    const toNotify = captured.map(m => m.profile);
     setSending(true);
     setSendError('');
     onSend();
@@ -163,7 +165,7 @@ export function useChatComposer({ activeTeamId, activeTeam, currentUserEmail, cu
       setDraft(current => remainingDraft(current, sentText));
       setPendingFile(current => (current === sentFile ? null : current));
       // Only those notified now: someone mentioned in newly typed text is still to be told.
-      setMentionedProfiles(current => new Map([...current].filter(([, p]) => !toNotify.includes(p))));
+      setMentionedProfiles(current => new Map([...current].filter(([, m]) => !captured.includes(m))));
       setMention(null);
       setDocTag(null);
       setDraftIsAnnouncement(false);

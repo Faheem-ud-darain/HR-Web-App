@@ -144,7 +144,7 @@ export function OrgCalendar({ leaves, tasks, employees }: OrgCalendarProps) {
           <Calendar className="h-4 w-4 text-orange-600" />
           {monthLabel}
         </h3>
-        <div className="flex items-center gap-1">
+        <div className="flex items-center gap-[12px]">
           <IconButton size="sm" label="Previous month" onClick={prevMonth}><ChevronLeft className="h-4 w-4" /></IconButton>
           <Button variant="softOrange" size="xs" onClick={() => setViewDate(new Date(today.getFullYear(), today.getMonth(), 1))}>Today</Button>
           <IconButton size="sm" label="Next month" onClick={nextMonth}><ChevronRight className="h-4 w-4" /></IconButton>

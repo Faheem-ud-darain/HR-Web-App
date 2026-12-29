@@ -1,5 +1,6 @@
 'use client';
 
+import { useEscapeToClose } from '@/lib/useEscapeToClose';
 import React, { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useDialogFocus } from '@/lib/useDialogFocus';
@@ -16,10 +17,9 @@ export function PopupCard({ isOpen, onClose, label, children }: { isOpen: boolea
   useEffect(() => {
     if (!isOpen) return;
     pushModal();
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
-    window.addEventListener('keydown', onKey);
-    return () => { popModal(); window.removeEventListener('keydown', onKey); };
-  }, [isOpen, onClose]);
+    return () => popModal();
+  }, [isOpen]);
+  useEscapeToClose(isOpen, onClose);
   if (!isOpen || !mounted) return null;
   return createPortal(
     <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">

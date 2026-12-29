@@ -489,9 +489,11 @@ export async function adminGetExtras(profileId: string): Promise<PbJson> {
   const row = await adminFindByField('hr_profile_extras', 'profile_id', profileId);
   return row?.data || {};
 }
-export async function adminMergeExtras(profileId: string, patch: PbJson): Promise<void> {
+/** A patch that depends on what is stored is given as a function: it sees the very read that gets written back, which
+ *  leaves the least room for another save to slip between (PocketBase's API has no conditional update). */
+export async function adminMergeExtras(profileId: string, patch: PbJson | ((existing: PbJson) => PbJson)): Promise<void> {
   const existing = await adminGetExtras(profileId);
-  await adminUpsertByField('hr_profile_extras', 'profile_id', profileId, { ...existing, ...patch });
+  await adminUpsertByField('hr_profile_extras', 'profile_id', profileId, { ...existing, ...(typeof patch === 'function' ? patch(existing) : patch) });
 }
 /** `existing` saves a read when the caller has just loaded the documents (adminGetProfileDocs). */
 export async function adminMergeDocs(profileId: string, patch: PbJson, existing?: PbJson): Promise<void> {

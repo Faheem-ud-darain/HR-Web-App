@@ -147,6 +147,8 @@ export function TeamChatView({ teams: propTeams, currentUserEmail, currentUserRo
   }
 
   const teamName = activeTeam?.name || 'Team Chat';
+  // The other person of a direct message (its id is dm_<profile id>); an employee's own thread with HR has none.
+  const dmPartner = (teamId: string) => allProfiles.find(p => `dm_${p.id}` === teamId && normEmail(p.email) !== normEmail(currentUserEmail));
   const announcements = messages.filter(m => m.isAnnouncement);
 
   return (
@@ -160,7 +162,8 @@ export function TeamChatView({ teams: propTeams, currentUserEmail, currentUserRo
           teams={teams}
           activeTeamId={activeTeamId}
           onSelect={setActiveTeamId}
-          pictureFor={t => (t.id.startsWith('dm_') ? allProfiles.find(p => `dm_${p.id}` === t.id && normEmail(p.email) !== normEmail(currentUserEmail))?.profilePicture : undefined)}
+          pictureFor={t => dmPartner(t.id)?.profilePicture}
+          searchTextFor={t => { const person = dmPartner(t.id); return `${t.name} ${person?.email ?? ''} ${person?.jobTitle ?? ''}`; }}
           panel={activePanel}
           onPanel={setActivePanel}
           announcementCount={announcements.length}

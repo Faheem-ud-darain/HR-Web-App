@@ -99,7 +99,7 @@ export function CardStack<T>({ items, keyOf, render, peek, label }: CardStackPro
             <span className="flex h-6 min-w-6 shrink-0 items-center justify-center rounded-full bg-orange-500 px-1.5 text-caption font-bold text-white" aria-label={`${current + 1} of ${count}`}>{current + 1}</span>
             <span className="min-w-0 flex-1 truncate text-caption font-bold text-slate-600">{peek(items[current])}</span>
           </div>
-          <div className="flex items-center">
+          <div className="flex items-center gap-[12px]">
             <IconButton label="Previous request" size="sm" onClick={() => go(-1)}><CaretUp className="h-4 w-4" aria-hidden="true" /></IconButton>
             <IconButton label="Next request" size="sm" onClick={() => go(1)}><CaretDown className="h-4 w-4" aria-hidden="true" /></IconButton>
           </div>

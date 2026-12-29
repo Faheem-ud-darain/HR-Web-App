@@ -191,14 +191,14 @@ export async function PATCH(request: Request) {
 
     // Written last, so a submission only reaches HR once everything in it has been saved.
     // HR may have decided again while the files were uploading; that newer decision stands.
-    if (current && current.approvalStatus !== 'approved' && (await adminGetExtras(profile.id)).approvalReviewedAt === current.approvalReviewedAt) {
-      // Server decides the status: 'pending' (HR/Admin approve or reject elsewhere). An already
-      // approved profile is left approved.
-      extraUpdates.approvalStatus = 'pending';
-      extraUpdates.approvalChanges = [];
-    }
-    if (Object.keys(extraUpdates).length > 0) {
-      await adminMergeExtras(profile.id, extraUpdates);
+    const resubmits = !!current && current.approvalStatus !== 'approved';
+    if (resubmits || Object.keys(extraUpdates).length > 0) {
+      // Server decides the status: 'pending' (HR/Admin approve or reject elsewhere). An already approved profile is
+      // left approved, and a decision HR made while the files were uploading stands.
+      await adminMergeExtras(profile.id, (stored: { approvalReviewedAt?: string }) => ({
+        ...extraUpdates,
+        ...(resubmits && stored.approvalReviewedAt === current!.approvalReviewedAt ? { approvalStatus: 'pending', approvalChanges: [] } : {}),
+      }));
     }
     if (completes) await adminUpdateProfile(profile.id, { onboarding_completed: true });
 

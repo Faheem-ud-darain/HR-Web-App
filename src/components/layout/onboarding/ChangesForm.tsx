@@ -4,7 +4,7 @@ import React, { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { hrActions, updateProfileSelf, useProfileSelf, type Profile } from '@/lib/hrData';
 import {
-  CHANGE_ITEMS, DOCS_BUDGET_BYTES, docsBytes, identityScansNeeded, validateBankDetails, type ChangeItem, type ChangeRequest,
+  CHANGE_ITEMS, DOCS_BUDGET_BYTES, storedDocsBytes, identityScansNeeded, validateBankDetails, type ChangeItem, type ChangeRequest,
 } from '@/lib/core/onboarding';
 import { AvatarCropperModal } from '@/components/ui/lazy';
 import { BankFields } from '@/components/ui/BankFields';
@@ -41,8 +41,15 @@ export function ChangesForm({ profile, changes }: { profile: Profile; changes: C
     setBusy(item);
     try {
       // A CV or passport chosen a second time replaces the first, so the first does not count.
-      const chosen = docsBytes(item === 'cv' ? null : cv?.data, ...identity.map(d => d.data), item === 'passport' ? null : passport?.data);
-      store(await readDocument(file, kind, DOCS_BUDGET_BYTES - retained - chosen));
+      // Counted as the server counts it: the whole stored record, with its keys and file names.
+      const chosen = storedDocsBytes({
+        ...(item !== 'cv' && cv ? { cvFileName: cv.name, cvFileData: cv.data } : {}),
+        identityDocs: identity.map(d => ({ name: d.name, data: d.data })),
+        ...(item !== 'passport' && passport ? { passportFileName: passport.name, passportFileData: passport.data } : {}),
+      });
+      // Room for the new file's own name and keys, and the keys of the documents being kept.
+      const overhead = 300 + JSON.stringify(file.name).length;
+      store(await readDocument(file, kind, DOCS_BUDGET_BYTES - retained - chosen - overhead));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not read that file. Please try again.');
     } finally {

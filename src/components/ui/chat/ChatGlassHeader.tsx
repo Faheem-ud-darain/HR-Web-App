@@ -16,6 +16,8 @@ interface ChatGlassHeaderProps {
   activeTeamId: string | null;
   onSelect: (teamId: string) => void;
   pictureFor: (team: Team) => string | undefined;
+  /** What the switcher's search looks through: the name, and for a direct message the person's e-mail and job. */
+  searchTextFor: (team: Team) => string;
   panel: ChatPanel;
   onPanel: (panel: ChatPanel) => void;
   announcementCount: number;
@@ -39,7 +41,7 @@ export function ChatGlassHeader(p: ChatGlassHeaderProps) {
   const name = active?.name || 'Team Chat';
   const canSwitch = p.teams.length > 1;
   const documents = p.panel === 'documents';
-  const matches = p.teams.filter(t => t.name.toLowerCase().includes(query.trim().toLowerCase()));
+  const matches = p.teams.filter(t => p.searchTextFor(t).toLowerCase().includes(query.trim().toLowerCase()));
   const closePicker = () => { setPicking(false); setQuery(''); };
   const pick = (action: () => void) => () => { setMenuOpen(false); action(); };
 

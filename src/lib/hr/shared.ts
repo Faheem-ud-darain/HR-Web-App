@@ -456,7 +456,13 @@ const markQueue = new Map<string, Promise<unknown>>();
 export function pbMarkIdsInField(collection: string, field: string, entityIds: string[], email: string, onBefore?: (ids: string[]) => void): Promise<void> {
   if (!email || entityIds.length === 0) return Promise.resolve();
   const key = `${collection}:${email.toLowerCase()}`;
-  const next = (markQueue.get(key) ?? Promise.resolve()).catch(() => {}).then(() => markIds(collection, field, entityIds, email, onBefore));
+  const write = () => markIds(collection, field, entityIds, email, onBefore);
+  // A lock shared by every tab of this browser, so two tabs cannot each save the row without the other's ids.
+  const locked = async () => {
+    if (typeof navigator !== 'undefined' && navigator.locks) await navigator.locks.request(`mark:${key}`, write);
+    else await write();
+  };
+  const next = (markQueue.get(key) ?? Promise.resolve()).catch(() => {}).then(locked);
   markQueue.set(key, next);
   return next;
 }
