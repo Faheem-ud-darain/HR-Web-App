@@ -319,6 +319,53 @@ button:active {
   .airdrop-arc { animation: none; opacity: 1; }
 }
 
+/* Touch screens: a finger needs about 44px. In px, so the phone scale-down above does not shrink it, and in the
+   components layer so that a utility class still wins. .tap-44 (fixed-size icon buttons) and .tap-tall grow the control itself; .tap-area
+   keeps its look and widens only what can be tapped. */
+@layer components {
+  @media (pointer: coarse), (max-width: 767px) {
+    .tap-44 { min-height: 44px; min-width: 44px; }
+    .tap-tall { min-height: 44px; }
+    .tap-area { position: relative; }
+    .tap-area::after {
+      content: '';
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 100%;
+      height: 100%;
+      min-width: 44px;
+      min-height: 44px;
+      transform: translate(-50%, -50%);
+    }
+  }
+}
+
+/* Glass for the controls that float over a conversation on a phone (components/ui/GlassBar). A utility, so it can be
+   limited to phones (max-md:glass) and then beats the plain background classes. */
+:root {
+  --glass-bg: rgb(255 255 255 / 0.62);
+  --glass-line: rgb(15 23 42 / 0.1);
+  --glass-solid: #ffffff;
+}
+:root[data-theme='dark'] {
+  --glass-bg: rgb(58 58 60 / 0.55);
+  --glass-line: rgb(255 255 255 / 0.16);
+  --glass-solid: #1c1c1e;
+}
+@utility glass {
+  background-color: var(--glass-bg);
+  -webkit-backdrop-filter: blur(18px) saturate(180%);
+  backdrop-filter: blur(18px) saturate(180%);
+  border: 1px solid var(--glass-line);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.12), 0 2px 10px rgb(0 0 0 / 0.14);
+  @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+    background-color: var(--glass-solid);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
 /* Popover/dropdown/banner entrance (improve-animations plan 001) — replaces
    dead `animate-in fade-in slide-in-from-top-* duration-150` classNames that
    compiled to nothing since tailwindcss-animate is not installed in this

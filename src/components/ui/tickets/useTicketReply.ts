@@ -4,6 +4,7 @@ import React, { useRef, useState } from 'react';
 import { hrActions, isTechnicalSupportMember, type Profile, type Ticket } from '@/lib/hrData';
 import { fileToStoredData } from '@/lib/imageCompressor';
 import type { TicketRole } from './ticketHelpers';
+import { remainingDraft } from '@/lib/core/draft';
 
 interface ReplyArgs {
   selectedTicket: Ticket | null;
@@ -54,6 +55,8 @@ export function useTicketReply({ selectedTicket, role, currentEmail, userProfile
       }
 
       sending = true;
+      const sentText = replyMsg;
+      const sentFile = replyFile;
       await hrActions.addTicketReply(selectedTicket, {
         senderName,
         senderRole: role,
@@ -63,8 +66,9 @@ export function useTicketReply({ selectedTicket, role, currentEmail, userProfile
       });
 
       onSent();
-      setReplyMsg('');
-      setReplyFile(null);
+      // The box stays usable while sending, so keep anything typed or attached since.
+      setReplyMsg(current => remainingDraft(current, sentText));
+      setReplyFile(current => (current === sentFile ? null : current));
       lastTypingTouchRef.current = 0;
       hrActions.clearTypingState('ticket', selectedTicket.id, currentEmail).catch(() => {});
     } catch (err) {

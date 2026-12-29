@@ -34,7 +34,7 @@ export function SearchInput({ value, onChange, fieldSize = 'md', clearable = fal
         style={{ paddingLeft: '2.25rem', ...(clearable && value ? { paddingRight: '2rem' } : null), ...props.style }}
       />
       {clearable && value ? (
-        <button type="button" onClick={() => onChange('')} aria-label="Clear search" className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700">
+        <button type="button" onClick={() => onChange('')} aria-label="Clear search" className="tap-area absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700">
           <X className="h-3.5 w-3.5" />
         </button>
       ) : null}

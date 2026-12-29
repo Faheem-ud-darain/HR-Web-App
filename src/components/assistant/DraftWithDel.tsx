@@ -7,6 +7,12 @@ import { API_BASE } from '@/lib/apiBase';
 import type { Ticket } from '@/lib/hrData';
 import { ORB_BUSY_DOT_SIZE, ORB_BUSY_SPEED, ORB_COLOR, ORB_DOT_SIZE, ORB_IDLE_SPEED } from './assistantStore';
 import { timeoutSignal } from '@/lib/fetchRetry';
+import { XIcon as X } from '@/components/ui/icons';
+import { IconButton } from '@/components/ui/IconButton';
+
+/** Remembers on this device that the person put the block away. */
+const HIDDEN_KEY = 'dc-del-draft-hidden';
+const readHidden = () => { try { return localStorage.getItem(HIDDEN_KEY) === '1'; } catch { return false; } };
 
 // "Draft with Del" inside the ticket reply box (HR only). It asks the assistant for a draft and puts it in
 // the reply box for the person to edit. It never sends anything: HR reads, edits and presses send.
@@ -15,6 +21,11 @@ export function DraftWithDel({ ticket, onDraft }: { ticket: Ticket; onDraft: (te
   const [loading, setLoading] = useState(false);
   const [note, setNote] = useState('');
   const [error, setError] = useState('');
+  const [hidden, setHidden] = useState(readHidden);
+  const hide = (next: boolean) => {
+    setHidden(next);
+    try { localStorage.setItem(HIDDEN_KEY, next ? '1' : '0'); } catch { /* private window: it just comes back next time */ }
+  };
 
   const draft = async () => {
     if (loading) return;
@@ -45,17 +56,31 @@ export function DraftWithDel({ ticket, onDraft }: { ticket: Ticket; onDraft: (te
     }
   };
 
+  const orb = (
+    <span className="flex h-5 w-5 items-center justify-center" aria-hidden="true">
+      <ThinkingOrb state={loading ? 'solving' : 'listening'} speed={loading ? ORB_BUSY_SPEED : ORB_IDLE_SPEED} size={20} theme="light" color={ORB_COLOR} dotSize={loading ? ORB_BUSY_DOT_SIZE : ORB_DOT_SIZE} aria-hidden="true" />
+    </span>
+  );
+
+  // Put away, only a small round button is left to bring it back.
+  if (hidden) {
+    return (
+      <button type="button" onClick={() => hide(false)} aria-label="Show Draft a reply with Del" title="Draft a reply with Del" className="tap-44 flex h-9 w-9 items-center justify-center rounded-full border border-orange-200 bg-orange-50 max-lg:glass">
+        {orb}
+      </button>
+    );
+  }
+
   return (
-    <div className="mb-2">
+    <div className="relative pr-9 max-lg:glass max-lg:rounded-2xl max-lg:py-2 max-lg:pl-2">
+      <IconButton size="sm" label="Hide Draft with Del" className="absolute! right-1 top-1 text-slate-500" onClick={() => hide(true)}><X className="h-4 w-4" /></IconButton>
       <button
         type="button"
         onClick={draft}
         disabled={loading}
         className="inline-flex items-center gap-1.5 rounded-full border border-orange-200 bg-orange-50 py-1 pl-1.5 pr-3 text-caption font-semibold text-orange-800 hover:bg-orange-100 disabled:opacity-60"
       >
-        <span className="flex h-5 w-5 items-center justify-center" aria-hidden="true">
-          <ThinkingOrb state={loading ? 'solving' : 'listening'} speed={loading ? ORB_BUSY_SPEED : ORB_IDLE_SPEED} size={20} theme="light" color={ORB_COLOR} dotSize={loading ? ORB_BUSY_DOT_SIZE : ORB_DOT_SIZE} aria-hidden="true" />
-        </span>
+        {orb}
         {loading ? 'Del is drafting…' : 'Draft a reply with Del'}
       </button>
       {note && <p className="mt-1 text-caption text-amber-700">Check before sending: {note}</p>}

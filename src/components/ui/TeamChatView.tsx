@@ -17,6 +17,8 @@ import { useChatFilters } from '@/components/ui/chat/useChatFilters';
 import { useChatReceipts } from '@/components/ui/chat/useChatReceipts';
 import { useChatTyping } from '@/components/ui/chat/useChatTyping';
 import { useStickToBottom } from '@/lib/useStickToBottom';
+import { ChatGlassHeader } from '@/components/ui/chat/ChatGlassHeader';
+import { GlassBack, GlassHeader, useGoBack } from '@/components/ui/GlassBar';
 
 interface TeamChatViewProps {
   teams: Team[];
@@ -28,14 +30,12 @@ interface TeamChatViewProps {
   oversight?: boolean;
   // If true, injects a virtual "HR & Admin" DM channel for this employee.
   includeHrDirectChannel?: boolean;
-  // How the channel selector looks on mobile: a scrolling row of pills (default) or a native <select>.
-  mobileSelectorStyle?: 'horizontal' | 'dropdown';
 }
 
 // Team chat for every role: a channel list, the open channel's messages with filters, receipts and typing
 // indicators, and the composer. The state logic lives in ./chat (useChatComposer, useChatFilters, useChatReceipts,
 // useChatTyping) and the screen pieces beside it; this file wires them together.
-export function TeamChatView({ teams: propTeams, currentUserEmail, currentUserRole, allProfiles, oversight = false, includeHrDirectChannel = false, mobileSelectorStyle = 'horizontal' }: TeamChatViewProps) {
+export function TeamChatView({ teams: propTeams, currentUserEmail, currentUserRole, allProfiles, oversight = false, includeHrDirectChannel = false }: TeamChatViewProps) {
   const me = allProfiles.find(p => p.email.toLowerCase() === currentUserEmail.toLowerCase());
 
   // An employee can also get a virtual "HR & Admin" direct channel, always first in the list.
@@ -133,11 +133,13 @@ export function TeamChatView({ teams: propTeams, currentUserEmail, currentUserRo
   }
 
   const scrollRef = useRef<HTMLDivElement>(null);
-  useStickToBottom(scrollRef, `${messages.length}:${typing.typingNames.length}`, activeTeamId);
+  const goBack = useGoBack();
+  const scrollToBottom = useStickToBottom(scrollRef, `${messages.length}:${typing.typingNames.length}`, `${activeTeamId}:${activePanel}`);
 
   if (teams.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center py-24 text-slate-500 gap-3">
+      <div className="relative flex flex-col items-center justify-center py-24 text-slate-500 gap-3">
+        <GlassHeader className="md:hidden"><GlassBack label="Back" onClick={goBack} /></GlassHeader>
         <ShieldCheck weight="duotone" className="h-10 w-10 opacity-30" />
         <p className="font-semibold text-sm">{oversight ? 'No teams exist yet.' : "You're not assigned to a team yet."}</p>
       </div>
@@ -150,10 +152,26 @@ export function TeamChatView({ teams: propTeams, currentUserEmail, currentUserRo
   return (
     <div className="flex flex-col md:flex-row gap-2 md:gap-4 flex-1 h-full min-h-0">
       {teams.length > 1 && (
-        <ChannelSelector teams={teams} activeTeamId={activeTeamId} onSelect={setActiveTeamId} oversight={oversight} mobileStyle={mobileSelectorStyle} />
+        <ChannelSelector teams={teams} activeTeamId={activeTeamId} onSelect={setActiveTeamId} oversight={oversight} />
       )}
 
-      <div className="flex-1 flex flex-col bg-white border border-slate-200 rounded-xl overflow-hidden min-h-0">
+      <div className="relative flex-1 flex flex-col bg-white border border-slate-200 rounded-xl overflow-hidden min-h-0 max-md:border-0 max-md:rounded-none">
+        <ChatGlassHeader
+          teams={teams}
+          activeTeamId={activeTeamId}
+          onSelect={setActiveTeamId}
+          pictureFor={t => (t.id.startsWith('dm_') ? allProfiles.find(p => `dm_${p.id}` === t.id && normEmail(p.email) !== normEmail(currentUserEmail))?.profilePicture : undefined)}
+          panel={activePanel}
+          onPanel={setActivePanel}
+          announcementCount={announcements.length}
+          showAnnouncements={showAnnouncements}
+          onToggleAnnouncements={() => setShowAnnouncements(v => !v)}
+          memberCount={mentionCandidates.length}
+          onShowMembers={() => setShowMembers(true)}
+          showFilters={filters.showFilters}
+          onToggleFilters={() => filters.setShowFilters(v => !v)}
+          hasActiveFilters={filters.hasActiveFilters}
+        />
         <ChatHeader
           teamName={teamName}
           oversight={oversight}
@@ -171,6 +189,11 @@ export function TeamChatView({ teams: propTeams, currentUserEmail, currentUserRo
           filteredCount={filters.filteredMessages.length}
         />
 
+        {/* Anything opened between the header and the thread starts below the floating controls. */}
+        {(activePanel === 'documents' || filters.showFilters || (showAnnouncements && announcements.length > 0)) && (
+          <div aria-hidden="true" className="h-[var(--float-top,0px)] shrink-0 md:hidden" />
+        )}
+
         {activePanel === 'documents' && (
           <TeamDocumentsPanel
             team={activeTeam || null}
@@ -187,6 +210,7 @@ export function TeamChatView({ teams: propTeams, currentUserEmail, currentUserRo
         {activePanel === 'chat' && (
           <>
             <ChatMessageList
+              clearHeader={!filters.showFilters && !(showAnnouncements && announcements.length > 0)}
               scrollRef={scrollRef}
               messages={messages}
               messageLimit={messageLimit}
@@ -209,6 +233,7 @@ export function TeamChatView({ teams: propTeams, currentUserEmail, currentUserRo
             />
             <ChatComposer
               key={activeTeamId}
+              onSend={scrollToBottom}
               oversight={oversight}
               activeTeamId={activeTeamId}
               activeTeam={activeTeam}

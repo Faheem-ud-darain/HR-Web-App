@@ -7,8 +7,7 @@ import { useStickToBottom } from '@/lib/useStickToBottom';
 import { PlusIcon as Plus } from '@/components/ui/icons';
 import { ImageLightbox } from '@/components/ui/ImageLightbox';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
-import { pushModal, popModal } from '@/lib/modalStack';
-import { useBackToClose } from '@/lib/useBackToClose';
+import { pushModal, popModal, getModalCount } from '@/lib/modalStack';
 import { useNativeKeyboard } from '@/hooks/useNativeKeyboard';
 import { Button } from '@/components/ui/Button';
 import { useSessionEmail } from '@/lib/useSession';
@@ -58,8 +57,18 @@ export function TicketsView({ role }: TicketsViewProps) {
     }
   }, [hasSelectedTicket]);
 
-  // On a phone, Back (browser, swipe or Android button) returns from the ticket to the list.
-  const closeTicket = useBackToClose(hasSelectedTicket, () => setSelectedTicket(null));
+  // Escape returns from the ticket to the list; Back arrives as the same key (see lib/backGuard).
+  useEffect(() => {
+    if (!hasSelectedTicket) return;
+    const onKey = (e: KeyboardEvent) => {
+      // More than one open means a dialog or photo viewer is above the ticket, and Escape belongs to that. The same
+      // for the assistant's window, which floats above without counting as a dialog of ours.
+      if (e.key === 'Escape' && getModalCount() === 1 && !document.querySelector('[role="dialog"]:not([aria-modal="true"]):not([inert])')) setSelectedTicket(null);
+    };
+    // Capture phase: count the open dialogs before any of them reacts to this key press.
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [hasSelectedTicket]);
 
   const isTechnicalTeam = isTechnicalSupportMember(userProfile?.teams);
   const isPrivileged = role === 'hr' || role === 'admin' || isTechnicalTeam;
@@ -243,7 +252,7 @@ export function TicketsView({ role }: TicketsViewProps) {
         <TicketConversationPanel
           selectedTicket={selectedTicket}
           keyboardHeight={keyboardHeight}
-          onBack={closeTicket}
+          onBack={() => setSelectedTicket(null)}
           isEmp={isEmp}
           isTicketLiveWithHR={isTicketLiveWithHR}
           isPrivileged={isPrivileged}

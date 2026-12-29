@@ -8,9 +8,10 @@ import { Avatar } from '@/components/ui/Avatar';
 import { IconButton } from '@/components/ui/IconButton';
 import { displayName, Team, Profile } from '@/lib/hrData';
 import { EmojiPicker } from '@/components/ui/chat/chatHelpers';
-import { AttachButton, SendButton, PendingFileChip, enterSends, SuggestionList, COMPOSER_BAR, COMPOSER_FIELD, COMPOSER_TEXT } from '@/components/ui/ComposerParts';
+import { AttachButton, SendButton, PendingFileChip, enterSends, SuggestionList, COMPOSER_BAR, CHAT_BAR_FLOAT, COMPOSER_FIELD, COMPOSER_TEXT } from '@/components/ui/ComposerParts';
 import type { TeamDocument } from '@/lib/hrData';
 import { useChatComposer } from '@/components/ui/chat/useChatComposer';
+import { floatingBottom } from '@/lib/floatingBar';
 import { DismissibleArea } from '@/components/ui/DismissibleArea';
 
 interface ChatComposerProps {
@@ -22,17 +23,19 @@ interface ChatComposerProps {
   emailToProfile: Map<string, Profile>;
   mentionDropdownCandidates: Profile[];
   teamDocuments: TeamDocument[];
+  /** Called as a message starts to send. */
+  onSend: () => void;
 }
 
 // The message box. It owns the draft (via useChatComposer), so typing re-renders only this box and not the whole
 // thread above it. Mounted with `key={channel id}` so a half-typed message never follows you into another channel.
-export function ChatComposer({ oversight, activeTeamId, activeTeam, currentUserEmail, currentUserRole, emailToProfile, mentionDropdownCandidates, teamDocuments }: ChatComposerProps) {
+export function ChatComposer({ oversight, activeTeamId, activeTeam, currentUserEmail, currentUserRole, emailToProfile, mentionDropdownCandidates, teamDocuments, onSend }: ChatComposerProps) {
   const {
     draft, setDraft, pendingFile, setPendingFile, sending, sendError, mention, setMention, docTag, setDocTag,
     draftIsAnnouncement, setDraftIsAnnouncement, showEmojiPicker, setShowEmojiPicker,
     fileInputRef, textareaRef, emojiWrapperRef, mentionSuggestions, docTagSuggestions,
     handleFilePick, handleDraftChange, pickMention, pickDocTag, insertEmoji, handleSend,
-  } = useChatComposer({ activeTeamId, activeTeam, currentUserEmail, currentUserRole, emailToProfile, mentionDropdownCandidates, teamDocuments });
+  } = useChatComposer({ activeTeamId, activeTeam, currentUserEmail, currentUserRole, emailToProfile, mentionDropdownCandidates, teamDocuments, onSend });
   // Which suggestion Enter or Tab would pick; the arrow keys move it, and typing sends it back to the first.
   const listId = useId();
   const [activeIdx, setActiveIdx] = useState(0);
@@ -48,14 +51,14 @@ export function ChatComposer({ oversight, activeTeamId, activeTeam, currentUserE
   };
   useAutoGrow(textareaRef, draft, 192); // grows and shrinks with what is typed
   return (
-    <div className={`${COMPOSER_BAR} shrink-0 relative`}>
+    <div ref={floatingBottom} className={`${COMPOSER_BAR} ${CHAT_BAR_FLOAT} shrink-0 md:relative`}>
       {oversight && (
-        <p className="text-caption text-purple-600 font-bold mb-2 flex items-center gap-1"><Crown className="h-3.5 w-3.5 shrink-0" /> Posting as Admin — highlighted for everyone in {activeTeam?.name || 'this team'}.</p>
+        <p className="text-caption text-purple-600 font-bold mb-2 flex items-center gap-1 max-md:glass max-md:rounded-2xl max-md:px-3 max-md:py-1.5"><Crown className="h-3.5 w-3.5 shrink-0" /> Posting as Admin — highlighted for everyone in {activeTeam?.name || 'this team'}.</p>
       )}
       {draftIsAnnouncement && (
-        <p className="text-caption text-amber-700 font-bold mb-2 flex items-center gap-1"><Megaphone className="h-3.5 w-3.5 shrink-0" /> Pinned announcement — shown at the top for everyone in {activeTeam?.name || 'this team'}.</p>
+        <p className="text-caption text-amber-700 font-bold mb-2 flex items-center gap-1 max-md:glass max-md:rounded-2xl max-md:px-3 max-md:py-1.5"><Megaphone className="h-3.5 w-3.5 shrink-0" /> Pinned announcement — shown at the top for everyone in {activeTeam?.name || 'this team'}.</p>
       )}
-      {sendError && <p className="text-caption text-rose-600 font-bold mb-1.5 px-1">{sendError}</p>}
+      {sendError && <p className="text-caption text-rose-600 font-bold mb-1.5 px-1 max-md:glass max-md:rounded-2xl max-md:px-3 max-md:py-1.5">{sendError}</p>}
       {pendingFile && (
         <div className="mb-2">
           <PendingFileChip name={pendingFile.name} onRemove={() => { setPendingFile(null); if (fileInputRef.current) fileInputRef.current.value = ''; }} />
@@ -90,7 +93,7 @@ export function ChatComposer({ oversight, activeTeamId, activeTeam, currentUserE
         </div>
       )}
     
-      <div className="flex items-center gap-1.5 md:gap-2">
+      <div className="flex items-center gap-1.5 md:gap-2 max-md:items-end">
         <AttachButton inputRef={fileInputRef} onPick={handleFilePick} title="Attach file" className="max-md:hidden" />
 
         <IconButton label="Create Google Meet Video Call" size="composer" tone="success" className="max-md:hidden" onClick={addMeetLink}><Video className="h-4 w-4" /></IconButton>
@@ -100,7 +103,7 @@ export function ChatComposer({ oversight, activeTeamId, activeTeam, currentUserE
         )}
 
         <DismissibleArea open={menuOpen} onClose={() => setMenuOpen(false)} className="relative md:hidden">
-          <IconButton label="More actions" size="composer" tone={draftIsAnnouncement ? 'warning' : 'soft'} aria-haspopup="true" aria-expanded={menuOpen} onClick={() => setMenuOpen(o => !o)}>
+          <IconButton label="More actions" size="composer" tone={draftIsAnnouncement ? 'warning' : 'soft'} className="max-md:glass" aria-haspopup="true" aria-expanded={menuOpen} onClick={() => setMenuOpen(o => !o)}>
             <Plus className={`h-5 w-5 transition-transform ${menuOpen ? 'rotate-45' : ''}`} />
           </IconButton>
           {menuOpen && (
@@ -114,11 +117,11 @@ export function ChatComposer({ oversight, activeTeamId, activeTeam, currentUserE
           )}
         </DismissibleArea>
 
-        <div className={`${COMPOSER_FIELD} pl-1 pr-3`}>
-          <div ref={emojiWrapperRef} className="shrink-0">
+        <div className={`${COMPOSER_FIELD} pl-1 pr-3 max-md:glass max-md:pl-0 max-md:pr-1 max-md:min-h-[44px] max-md:rounded-[22px]`}>
+          <div ref={emojiWrapperRef} className="shrink-0 max-md:order-last">
             <IconButton label="Insert emoji" size="sm" className={showEmojiPicker ? 'text-orange-600' : ''} onClick={() => setShowEmojiPicker(v => !v)}><Smile className="h-4 w-4" /></IconButton>
             {showEmojiPicker && (
-              <div className="absolute bottom-full left-3 mb-2">
+              <div className="absolute bottom-full left-3 mb-2 max-md:left-auto max-md:right-2">
                 <EmojiPicker onPick={insertEmoji} onClose={() => setShowEmojiPicker(false)} />
               </div>
             )}

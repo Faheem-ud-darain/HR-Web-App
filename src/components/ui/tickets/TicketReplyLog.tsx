@@ -34,7 +34,7 @@ export function TicketReplyLog({ currentEmail, selectedTicket, userProfile, prof
   );
 
   return (
-    <div ref={scrollRef} role="log" aria-live="polite" aria-relevant="additions" aria-label="Ticket replies" className="flex-1 min-h-0 p-5 space-y-4 overflow-y-auto bg-slate-50/30">
+    <div ref={scrollRef} role="log" aria-live="polite" aria-relevant="additions" aria-label="Ticket replies" className="flex-1 min-h-0 p-5 space-y-4 overflow-y-auto bg-slate-50/30 max-lg:px-3.5 max-lg:pt-[calc(var(--float-top,0px)+0.5rem)] max-lg:pb-[calc(var(--float-bottom,0px)+0.5rem)]">
       {/* The ticket's own description is the first message, from its author. */}
       {(() => {
         const own = isTicketAuthor(selectedTicket, viewer);

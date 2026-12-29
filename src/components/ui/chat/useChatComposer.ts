@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { buildNotificationLink, displayName, hrActions, HR_ADMIN_LINE_TEAM_ID, type Profile, type Team, type TeamDocument } from '@/lib/hrData';
 import { MAX_ATTACHMENT_BYTES, normEmail } from './chatHelpers';
+import { remainingDraft } from '@/lib/core/draft';
 
 interface ComposerArgs {
   activeTeamId: string | null;
@@ -13,11 +14,12 @@ interface ComposerArgs {
   // People the @mention dropdown may offer (everyone in the channel except the viewer).
   mentionDropdownCandidates: Profile[];
   teamDocuments: TeamDocument[];
+  onSend: () => void;
 }
 
 // Everything behind the message box: the draft, a pending attachment, "@name" and "#document" autocomplete, the
 // emoji picker, the typing marker other people poll for, and sending (with mention and HR & Admin Line alerts).
-export function useChatComposer({ activeTeamId, activeTeam, currentUserEmail, currentUserRole, emailToProfile, mentionDropdownCandidates, teamDocuments }: ComposerArgs) {
+export function useChatComposer({ activeTeamId, activeTeam, currentUserEmail, currentUserRole, emailToProfile, mentionDropdownCandidates, teamDocuments, onSend }: ComposerArgs) {
   const [draft, setDraft] = useState('');
   const [pendingFile, setPendingFile] = useState<File | null>(null);
   const [sending, setSending] = useState(false);
@@ -152,11 +154,16 @@ export function useChatComposer({ activeTeamId, activeTeam, currentUserEmail, cu
     const toNotify = [...mentionedProfiles.values()];
     setSending(true);
     setSendError('');
+    onSend();
+    const sentText = draft;
+    const sentFile = pendingFile;
     try {
       await hrActions.sendMessage(activeTeamId, currentUserEmail, senderProfile?.fullName || currentUserEmail, draft, pendingFile || undefined, draftIsAnnouncement);
-      setDraft('');
-      setPendingFile(null);
-      setMentionedProfiles(new Map());
+      // The box stays usable while sending, so keep anything typed or attached since.
+      setDraft(current => remainingDraft(current, sentText));
+      setPendingFile(current => (current === sentFile ? null : current));
+      // Only those notified now: someone mentioned in newly typed text is still to be told.
+      setMentionedProfiles(current => new Map([...current].filter(([, p]) => !toNotify.includes(p))));
       setMention(null);
       setDocTag(null);
       setDraftIsAnnouncement(false);

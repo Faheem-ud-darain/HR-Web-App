@@ -3,7 +3,6 @@
 import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { AssistantOrb } from './AssistantOrb';
-import { isChatScreen } from '@/lib/core/nav';
 import { ChatPanel } from './ChatPanel';
 import { nudgePool, type Nudge } from './nudges';
 import { sendAssistantMessage, setAssistantOpen, useAssistantChat, useAssistantOpen } from './assistantStore';
@@ -30,8 +29,6 @@ export function FloatingAssistant({ role }: { role: 'hr' | 'admin' }) {
   const reduced = useReducedMotion();
   const buttonRef = useRef<HTMLButtonElement>(null);
   const onAssistantPage = pathname.endsWith('/assistant');
-  // On phones Del lives in the bottom tab bar, except on the chat screens where that bar is hidden.
-  const phoneBarHasDel = !isChatScreen(pathname);
   const [nudge, setNudge] = useState<Nudge | null>(null);
   const [nudgesOff, setNudgesOff] = useState(false);
   // Closing keeps the window mounted until its shrink-into-the-orb animation has played (see globals.css).
@@ -108,7 +105,7 @@ export function FloatingAssistant({ role }: { role: 'hr' | 'admin' }) {
         </div>
       )}
       {nudge && !open && !loading && !onAssistantPage && (
-        <div className={`fixed bottom-[7.5rem] right-24 z-[45] flex max-w-[15rem] items-center gap-1 rounded-2xl rounded-br-sm border border-orange-200 bg-white py-1 pl-3 pr-1 text-sm text-slate-800 shadow-lg md:bottom-9 md:right-28 ${phoneBarHasDel ? 'max-md:hidden' : ''}`}>
+        <div className={`fixed bottom-[7.5rem] right-24 z-[45] flex max-w-[15rem] items-center gap-1 rounded-2xl rounded-br-sm border border-orange-200 bg-white py-1 pl-3 pr-1 text-sm text-slate-800 shadow-lg max-md:hidden md:bottom-9 md:right-28`}>
           <button
             type="button"
             onClick={() => { const q = nudge.question; setNudge(null); setAssistantOpen(true); void sendAssistantMessage(q); }}
@@ -130,10 +127,12 @@ export function FloatingAssistant({ role }: { role: 'hr' | 'admin' }) {
         aria-label={open ? 'Close assistant' : 'Open assistant'}
         aria-expanded={open}
         tabIndex={open ? -1 : 0}
+        // Not on phones: Del is in the bottom tab bar there, and in the menu on chat screens, where a floating
+        // button covered the messages.
         className={`fixed bottom-[6.5rem] right-4 z-[45] flex h-16 w-16 items-center justify-center rounded-full transition-[transform,opacity] motion-reduce:transition-none md:bottom-6 md:right-6 ${
           // The orb flies into the window while it's open, and comes back as the window shrinks into it.
           open ? 'pointer-events-none scale-0 opacity-0 duration-200' : 'opacity-100 delay-150 duration-300 hover:scale-110'
-        } ${phoneBarHasDel ? 'max-md:hidden' : ''}`}
+        } max-md:hidden`}
       >
         <AssistantOrb size={64} />
       </button>

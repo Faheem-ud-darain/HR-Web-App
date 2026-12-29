@@ -1,13 +1,13 @@
 'use client';
 
 import React from 'react';
-import { ArrowLeftIcon as ArrowLeft, HeadsetIcon as Headset, LockIcon as Lock, ArrowCounterClockwiseIcon as RotateCcw, ArrowBendUpRightIcon as Forward, EyeIcon as Eye } from '@/components/ui/icons';
+import { HeadsetIcon as Headset, LockIcon as Lock, ArrowCounterClockwiseIcon as RotateCcw, ArrowBendUpRightIcon as Forward, EyeIcon as Eye } from '@/components/ui/icons';
 import { Badge } from '@/components/ui/Badge';
-import { IconButton } from '@/components/ui/IconButton';
 import { IconLabelButton } from '@/components/ui/IconLabelButton';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { TicketReplyLog } from '@/components/ui/tickets/TicketReplyLog';
 import { TicketComposer } from '@/components/ui/tickets/TicketComposer';
+import { GlassBack, GlassHeader, GLASS_ACTION, GLASS_PILL } from '@/components/ui/GlassBar';
 import { Ticket, Profile, TicketSeenState } from '@/lib/hrData';
 
 interface TicketConversationPanelProps {
@@ -45,10 +45,33 @@ export function TicketConversationPanel({ selectedTicket, keyboardHeight, onBack
       style={selectedTicket && keyboardHeight > 0 ? { paddingBottom: keyboardHeight } : undefined}
     >
       {selectedTicket ? (
-        <div className="border-0 lg:border border-slate-200 overflow-hidden flex flex-col h-full lg:h-[calc(100vh-220px)] lg:min-h-[560px] lg:rounded-xl bg-white">
+        <div className="border-0 lg:border border-slate-200 overflow-hidden flex flex-col h-full max-lg:relative lg:h-[calc(100vh-220px)] lg:min-h-[560px] lg:rounded-xl bg-white">
           {/* Header. The top padding clears the phone's status bar and notch (the panel is full-screen on a phone). */}
-          <div className="px-3.5 lg:px-5 pt-[max(20px,env(safe-area-inset-top))] pb-2.5 lg:pb-4 bg-slate-50 border-b border-slate-200 flex items-center gap-2">
-            <IconButton label="Back to tickets" size="sm" className="lg:hidden" onClick={onBack}><ArrowLeft className="h-5 w-5" /></IconButton>
+          {/* On a phone or tablet: separate glass controls floating over the thread. */}
+          <GlassHeader className="lg:hidden">
+            <GlassBack label="Back to tickets" onClick={onBack} />
+            <button type="button" onClick={() => handleInspectApplicant(selectedTicket.employeeEmail)} aria-label={`${selectedTicket.title}, opened by ${nameFor(selectedTicket.employeeName)}`} className="glass pointer-events-auto flex h-[44px] min-w-0 flex-col justify-center rounded-full px-4 text-left active:scale-[0.98]">
+              <span className="max-w-full truncate text-sm font-bold leading-tight text-slate-900">{selectedTicket.title}</span>
+              <span className="max-w-full truncate text-caption font-semibold leading-tight text-slate-600">
+                {isClosed ? 'Closed · ' : isEmp && isTicketLiveWithHR(selectedTicket.id) ? 'Live · ' : ''}{nameFor(selectedTicket.employeeName)}
+              </span>
+            </button>
+            {(((isPrivileged || canCloseOwnTicket) && !isClosed) || (isPrivileged && isClosed) || canForwardToHrAdmin) && (
+              <div className={`${GLASS_PILL} ml-auto`}>
+                {(isPrivileged || canCloseOwnTicket) && !isClosed && (
+                  <button type="button" className={`${GLASS_ACTION} text-rose-600`} aria-label="Close Ticket" disabled={updatingTicketStatusId === selectedTicket.id} onClick={() => handleCloseTicket(selectedTicket.id)}><Lock className="h-5 w-5" /></button>
+                )}
+                {isPrivileged && isClosed && (
+                  <button type="button" className={GLASS_ACTION} aria-label="Re-open Ticket" disabled={updatingTicketStatusId === selectedTicket.id} onClick={() => handleReopenTicket(selectedTicket.id)}><RotateCcw className="h-5 w-5" /></button>
+                )}
+                {canForwardToHrAdmin && (
+                  <button type="button" className={GLASS_ACTION} aria-label="Forward to HR & Admin" onClick={() => openForward(selectedTicket)}><Forward className="h-5 w-5" /></button>
+                )}
+              </div>
+            )}
+          </GlassHeader>
+
+          <div className="px-5 py-4 bg-slate-50 border-b border-slate-200 flex items-center gap-2 max-lg:hidden">
             <div className="min-w-0 flex-1">
               <div className="flex items-center justify-between gap-2">
                 <h3 className="font-bold text-slate-900 text-sm flex items-center gap-2 truncate min-w-0">

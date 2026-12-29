@@ -51,9 +51,6 @@ export function DirectMessagesView({ allProfiles, currentUserEmail, currentUserR
       subtitle="Private conversations with individual employees."
       action={<SearchInput fieldSize="md" value={searchQuery} onChange={setSearchQuery} placeholder="Search employees..." wrapperClassName="w-64" />}
     >
-      {/* On a phone the title is hidden, so the search sits above the chat instead. */}
-      <SearchInput fieldSize="md" value={searchQuery} onChange={setSearchQuery} placeholder="Search employees..." wrapperClassName="md:hidden shrink-0" />
-
       {teams.length > 0 ? (
         <TeamChatView
           teams={teams}
@@ -61,7 +58,6 @@ export function DirectMessagesView({ allProfiles, currentUserEmail, currentUserR
           currentUserRole={currentUserRole}
           allProfiles={allProfiles}
           oversight={false} // oversight=false because HR/Admin are legitimate participants in these DM threads
-          mobileSelectorStyle="dropdown"
         />
       ) : (
         <div className="flex-1 flex items-center justify-center bg-slate-50 border border-slate-200 rounded-xl text-slate-500">

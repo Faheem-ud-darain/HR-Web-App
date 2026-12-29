@@ -44,7 +44,8 @@ export function TopNav() {
           bar (viewportFit 'cover' in layout.tsx), so the safe-area padding (a no-op on desktop) keeps the content
           below it. A flat bar with no outline; on tablet and up the three zones sit on a grid so the
           search stays centred whatever the title length. */}
-      <header className="sticky top-0 z-20 bg-white/90 backdrop-blur-md pt-safe">
+      {/* A chat on a phone has its own floating glass controls instead of this bar. */}
+      <header className={`sticky top-0 z-20 bg-white/90 backdrop-blur-md pt-safe ${chatScreen ? 'max-md:hidden' : ''}`}>
         <div className="min-h-14 md:min-h-16 px-4 md:px-6 flex items-center justify-between gap-2 md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,16rem)_auto] lg:grid-cols-[1fr_minmax(0,28rem)_1fr] md:gap-4">
           <div className="flex items-center gap-1 min-w-0">
             {title && (

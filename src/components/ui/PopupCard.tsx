@@ -17,8 +17,8 @@ export function PopupCard({ isOpen, onClose, label, children }: { isOpen: boolea
     if (!isOpen) return;
     pushModal();
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
-    document.addEventListener('keydown', onKey);
-    return () => { popModal(); document.removeEventListener('keydown', onKey); };
+    window.addEventListener('keydown', onKey);
+    return () => { popModal(); window.removeEventListener('keydown', onKey); };
   }, [isOpen, onClose]);
   if (!isOpen || !mounted) return null;
   return createPortal(
