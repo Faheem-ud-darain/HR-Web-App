@@ -41,13 +41,16 @@ export function useBackToClose(open: boolean, close: () => void): () => void {
   }, []);
 
   // With the panel closed, its history step is left over: the page was left while it was open and came back to,
-  // or Forward returned to it. Step off it, so the next Back is not one that appears to do nothing.
+  // or Forward returned to it. Step off it, so the next Back is not one that appears to do nothing. The entry is
+  // unmarked first, so it is stepped off only once: otherwise Forward could never get past it.
   useEffect(() => {
     if (open) return;
     const skipLeftover = () => {
       if (!window.history.state?.[FLAG] || goingBack.current) return;
       goingBack.current = true;
       window.addEventListener('popstate', () => { goingBack.current = false; }, { once: true });
+      // The rest of the state is Next's own, which has to stay for it to restore the page.
+      window.history.replaceState({ ...window.history.state, [FLAG]: false }, '');
       window.history.back();
     };
     skipLeftover();
