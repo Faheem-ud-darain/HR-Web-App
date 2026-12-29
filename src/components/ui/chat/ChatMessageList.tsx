@@ -71,7 +71,7 @@ export function ChatMessageList({ scrollRef, messages, messageLimit, setMessageL
                 <Megaphone className="h-3.5 w-3.5" /> Announcement · {label} {roleBadge}
                 <span className="ml-auto flex items-center gap-1.5 font-semibold normal-case text-slate-500">{formatTimestamp(m.timestamp)}{forwardButton}</span>
               </div>
-              {m.text && <p className="whitespace-pre-wrap break-words text-xs font-semibold text-slate-800">{renderMessageText(m.text, mentionLabels, docTagList, false)}</p>}
+              {m.text && <p className="whitespace-pre-wrap wrap-anywhere text-xs font-semibold text-slate-800">{renderMessageText(m.text, mentionLabels, docTagList, false)}</p>}
               {m.attachmentUrl && <MessageAttachment url={m.attachmentUrl} name={m.attachmentName} size={m.attachmentSize} spaced={!!m.text} linkClass="text-amber-700" onOpenImage={onOpenImage} />}
               {receipt}
             </div>
@@ -90,8 +90,8 @@ export function ChatMessageList({ scrollRef, messages, messageLimit, setMessageL
                   <Forward className="h-3.5 w-3.5" /> {m.forwardKind ? FORWARD_KIND_LABEL[m.forwardKind] : 'Forwarded'} · {label} {roleBadge}
                   <span className={`ml-auto font-semibold normal-case ${onFill ? 'text-white/80' : 'text-slate-500'}`}>{formatTimestamp(m.timestamp)}</span>
                 </div>
-                {m.forwardLabel && <p className="break-words font-bold">{m.forwardLabel}</p>}
-                {m.forwardNote && <p className="mt-1 whitespace-pre-wrap break-words font-medium italic opacity-90">&ldquo;{m.forwardNote}&rdquo;</p>}
+                {m.forwardLabel && <p className="wrap-anywhere font-bold">{m.forwardLabel}</p>}
+                {m.forwardNote && <p className="mt-1 whitespace-pre-wrap wrap-anywhere font-medium italic opacity-90">&ldquo;{m.forwardNote}&rdquo;</p>}
                 {m.attachmentUrl && <MessageAttachment url={m.attachmentUrl} name={m.attachmentName} size={m.attachmentSize} spaced linkClass={onFill ? 'text-white' : 'text-orange-700'} onOpenImage={onOpenImage} />}
                 {originalHref && (
                   <ButtonLink href={originalHref} variant="outline" size="xs" className="mt-2 rounded-full">View original <ExternalLink className="h-3.5 w-3.5 shrink-0" /></ButtonLink>
@@ -114,7 +114,7 @@ export function ChatMessageList({ scrollRef, messages, messageLimit, setMessageL
               {forwardButton}
             </div>
             <MessageBubble own={isSelf} tone={tone}>
-              {m.text && <p className="whitespace-pre-wrap break-words">{renderMessageText(m.text, mentionLabels, docTagList, onFill)}</p>}
+              {m.text && <p className="whitespace-pre-wrap wrap-anywhere">{renderMessageText(m.text, mentionLabels, docTagList, onFill)}</p>}
               {m.attachmentUrl && (
                 <MessageAttachment url={m.attachmentUrl} name={m.attachmentName} size={m.attachmentSize} spaced={!!m.text} linkClass={onFill ? 'text-white' : 'text-orange-700'} onOpenImage={onOpenImage} />
               )}

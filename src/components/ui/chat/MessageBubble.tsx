@@ -25,5 +25,5 @@ export function MessageRow({ own, name, picture, children }: { own: boolean; nam
 }
 
 export function MessageBubble({ own, tone, children }: { own: boolean; tone: BubbleTone; children: React.ReactNode }) {
-  return <div className={`rounded-2xl px-3.5 py-2.5 text-xs font-medium leading-relaxed ${own ? 'rounded-tr-sm' : 'rounded-tl-sm'} ${TONES[tone]}`}>{children}</div>;
+  return <div className={`min-w-0 max-w-full wrap-anywhere rounded-2xl px-3.5 py-2.5 text-xs font-medium leading-relaxed ${own ? 'rounded-tr-sm' : 'rounded-tl-sm'} ${TONES[tone]}`}>{children}</div>;
 }

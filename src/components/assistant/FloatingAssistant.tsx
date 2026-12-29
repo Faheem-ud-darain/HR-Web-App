@@ -81,8 +81,9 @@ export function FloatingAssistant({ role }: { role: 'hr' | 'admin' }) {
         buttonRef.current?.focus();
       }
     };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
+    // On window, not document: the Android app's Back button arrives as an Escape dispatched on window.
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
   }, [open]);
 
   // Real dialogs sit above this (z-100) so they cover it; the ticket screen's full-screen panel (z-40) sits below it.

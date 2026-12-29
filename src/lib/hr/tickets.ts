@@ -224,21 +224,26 @@ export const ticketActions = {
     recordCommunication({ kind: 'ticket_reply', refId: ticket.id, messageId: newReply.id, claimedSender: reply.senderEmail });
     // Newest event for this ticket's scopes: the owner's own dot, the staff dot, the tech queue.
     void touchActivity(ticketEventScopes(ticket), reply.senderEmail || '');
-    if (reply.senderRole === 'hr' || reply.senderRole === 'admin' || (ticket.department === 'technical' && reply.senderRole !== 'employee')) {
-      const senderLabel = ticket.department === 'technical' ? 'Technical Support' : (reply.senderRole === 'hr' ? 'HR' : 'Admin');
-      await hrActions.addNotification(ticket.employeeEmail, 'employee', `Support response received from ${senderLabel} regarding ticket "${ticket.title}".`, 'ticket', ticket.title, undefined, buildNotificationLink('employee', 'ticket', ticket.id));
-    } else {
-      if (ticket.department === 'hr') {
-        await hrActions.addNotification('all', 'hr', `New support message from ${ticket.employeeName} on ticket "${ticket.title}".`, 'ticket', ticket.title, ticket.employeeEmail, buildNotificationLink('hr', 'ticket', ticket.id));
-      } else if (ticket.department === 'technical') {
-        const techEmails = await getTechnicalSupportEmails();
-        for (const email of techEmails) {
-          await hrActions.addNotification(email, 'employee', `New support message from ${ticket.employeeName} on technical ticket "${ticket.title}".`, 'ticket', ticket.title, ticket.employeeEmail, buildNotificationLink('employee', 'ticket', ticket.id));
+    // The reply is saved by now. A notification that fails must not report it as unsent: sending again would post it twice.
+    try {
+      if (reply.senderRole === 'hr' || reply.senderRole === 'admin' || (ticket.department === 'technical' && reply.senderRole !== 'employee')) {
+        const senderLabel = ticket.department === 'technical' ? 'Technical Support' : (reply.senderRole === 'hr' ? 'HR' : 'Admin');
+        await hrActions.addNotification(ticket.employeeEmail, 'employee', `Support response received from ${senderLabel} regarding ticket "${ticket.title}".`, 'ticket', ticket.title, undefined, buildNotificationLink('employee', 'ticket', ticket.id));
+      } else {
+        if (ticket.department === 'hr') {
+          await hrActions.addNotification('all', 'hr', `New support message from ${ticket.employeeName} on ticket "${ticket.title}".`, 'ticket', ticket.title, ticket.employeeEmail, buildNotificationLink('hr', 'ticket', ticket.id));
+        } else if (ticket.department === 'technical') {
+          const techEmails = await getTechnicalSupportEmails();
+          for (const email of techEmails) {
+            await hrActions.addNotification(email, 'employee', `New support message from ${ticket.employeeName} on technical ticket "${ticket.title}".`, 'ticket', ticket.title, ticket.employeeEmail, buildNotificationLink('employee', 'ticket', ticket.id));
+          }
         }
+        // Dashboard-only for Admin (see createTicket's admin notification
+        // comment above) — HR or Technical already got the pushable copy.
+        await hrActions.addNotification('all', 'admin', `New support message from ${ticket.employeeName} on ticket "${ticket.title}".`, undefined, undefined, ticket.employeeEmail, buildNotificationLink('admin', 'ticket', ticket.id));
       }
-      // Dashboard-only for Admin (see createTicket's admin notification
-      // comment above) — HR or Technical already got the pushable copy.
-      await hrActions.addNotification('all', 'admin', `New support message from ${ticket.employeeName} on ticket "${ticket.title}".`, undefined, undefined, ticket.employeeEmail, buildNotificationLink('admin', 'ticket', ticket.id));
+    } catch (err) {
+      console.error('[Tickets] Reply saved, but notifying failed:', err);
     }
   },
   updateTicketStatus: async (
