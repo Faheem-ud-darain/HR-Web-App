@@ -1,7 +1,8 @@
 'use client';
 
+import { useNewRequest } from '@/lib/newItem';
 import { Checkbox } from '@/components/ui/Checkbox';
-import React, { useState } from 'react';
+import React, { useState, useCallback } from 'react';
 import { TaskBoard, TaskModal } from '@/components/ui/lazy';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
@@ -19,6 +20,8 @@ export default function AdminTasksPage() {
   const { data: employees = [], refetch: refetchProfiles } = useProfiles();
   const { data: teams = [] } = useTeams();
   const [isTaskOpen, setIsTaskOpen] = useState(false);
+  const openNewTask = useCallback(() => setIsTaskOpen(true), []);
+  useNewRequest('task', openNewTask);
   const [isLeadOpen, setIsLeadOpen] = useState(false);
 
   // Team Lead modal state

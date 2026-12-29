@@ -518,6 +518,8 @@ export interface ProfileSelf {
   docsBytes?: number;
   /** The same, split by document. */
   docSizes?: { cv: number; identity: number; passport: number };
+  /** How they arranged their dashboard (read with cleanLayout). */
+  dashboardLayout?: unknown;
 }
 
 

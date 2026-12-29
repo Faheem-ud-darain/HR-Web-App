@@ -7,6 +7,7 @@
 // hrData.ts monolith (plan 014). See plans/014-split-hrdata-monolith.md.
 
 'use client';
+import type { DashboardLayout } from '@/lib/core/dashboardLayout';
 import { describeChanges, type ChangeRequest } from '../core/onboarding';
 import { OVERLAY_KEYS, PROFILE_DOC_KEYS, fromProfileFields } from '../profileFields';
 import { useQuery } from '@tanstack/react-query';
@@ -218,6 +219,7 @@ export async function updateProfileSelf(fields: Partial<{
   profilePicture: string;
   onboardingCompleted: boolean;
   approvalStatus: string;
+  dashboardLayout: DashboardLayout;
 }>): Promise<void> {
   const token = getAuthToken();
   if (!token) throw new Error('Not signed in.');

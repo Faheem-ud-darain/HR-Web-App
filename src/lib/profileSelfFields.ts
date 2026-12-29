@@ -10,6 +10,8 @@ export const SELF_EDITABLE_KEYS = [
   'personalPhone', 'companyPhone',
   'cvFileName', 'cvFileData', 'identityDocs', 'passportFileName', 'passportFileData',
   'profilePicture',
+  // How they have arranged their own dashboard (checked by cleanLayout before it is stored).
+  'dashboardLayout',
   // Onboarding submission (see OnboardingFlow / the resubmit button in (dashboard)/layout.tsx).
   'onboardingCompleted', 'approvalStatus',
   // Password change (handled first by the route).

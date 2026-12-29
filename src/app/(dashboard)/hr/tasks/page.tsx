@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useState } from 'react';
+import { useNewRequest } from '@/lib/newItem';
+import React, { useState, useCallback } from 'react';
 import { TaskBoard, TaskModal } from '@/components/ui/lazy';
 import { Button } from '@/components/ui/Button';
 import { Profile, useTasks, useProfiles } from '@/lib/hrData';
@@ -13,6 +14,8 @@ export default function HRTasksPage() {
   const { data: tasks = [], isLoading: tasksLoading, isFetching: tasksFetching, refetch: refetchTasks } = useTasks({ doneWithinDays: doneDays });
   const { data: employees = [] } = useProfiles();
   const [isTaskOpen, setIsTaskOpen] = useState(false);
+  const openNewTask = useCallback(() => setIsTaskOpen(true), []);
+  useNewRequest('task', openNewTask);
 
   return (
     <div className="space-y-6">

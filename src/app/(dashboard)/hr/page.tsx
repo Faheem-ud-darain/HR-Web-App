@@ -13,7 +13,9 @@ import { Profile, useProfiles, useLeaves, useTasks, useTimesheets, displayName }
 import { ActiveEmployeesCard } from '@/components/ui/ActiveEmployeesCard';
 import { AvgHoursWorkedCard } from '@/components/ui/AvgHoursWorkedCard';
 import { ButtonLink } from '@/components/ui/Button';
-import { ListSkeleton, StatCardSkeletonGrid } from '@/components/ui/Skeleton';
+import { ListSkeleton } from '@/components/ui/Skeleton';
+import { DashboardGrid } from '@/components/dashboard/DashboardGrid';
+import { OpenTicketsStat, TasksDueCard } from '@/components/dashboard/widgets';
 import { AnnouncementsSection } from '@/components/ui/AnnouncementsSection';
 import { useAttendanceSweep } from '@/hooks/useAttendanceSweep';
 
@@ -58,44 +60,38 @@ export default function HRDashboard() {
     <div className="space-y-6 md:space-y-8">
       <StaffDashboardHeader title="HR Dashboard" subtitle="Overview, scheduling calendar, and team operations." onMeet={() => setIsScheduleMeetOpen(true)} onAnnounce={() => setIsAnnounceOpen(true)} onTask={() => setIsTaskOpen(true)} />
 
-      {/* Stats */}
-      {(isEmployeesLoading || isLeavesLoading) ? (
-        <StatCardSkeletonGrid count={4} className="grid grid-cols-2 lg:grid-cols-4 gap-3 md:gap-4" />
-      ) : (
-      <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-3 md:gap-4">
-        <StatCard label="Total Employees" value={employees.length} size="xl" chip={{ icon: Users, tone: 'indigo' }} onClick={() => router.push('/hr/teams')} />
-        <StatCard label="Pending Leaves" value={pendingLeaves} size="xl" chip={{ icon: Clock, tone: 'amber' }} onClick={() => router.push('/hr/leaves')} />
-        <AvgHoursWorkedCard employees={employees} timesheets={timesheets} viewerRole="hr" />
-        <ActiveEmployeesCard employees={employees} timesheets={timesheets} viewerRole="hr" />
-      </div>
-      )}
-
-      {/* Pending Leave Requests — the primary actionable item for HR, surfaced
-          immediately after stats rather than buried below passive widgets. */}
-      <SectionCard title="Pending Leave Requests" subtitle="Requests awaiting your decision." count={pendingLeaves} action={<ButtonLink href="/hr/leaves" variant="ghost" size="sm">Full Kanban board →</ButtonLink>}>
-        <div className="divide-y divide-slate-100">
-          {isLeavesLoading && <div className="p-4"><ListSkeleton rows={3} /></div>}
-          {!isLeavesLoading && leaves.filter(l => l.status === 'pending').slice(0, 5).map(l => (
-            <div key={l.id} className="px-4 md:px-6 py-3.5 flex items-center justify-between gap-4">
-              <div>
-                <div className="font-semibold text-slate-900 text-sm">{nameFor(l.employeeName)}</div>
-                <div className="text-xs text-slate-500 mt-0.5">{l.type} · {l.duration}</div>
-              </div>
-              <Badge variant="warning">Pending</Badge>
+      <DashboardGrid cards={[
+        { id: 'employees', title: 'Total Employees', sizes: ['s', 'm'], size: 's', content: <StatCard label="Total Employees" value={isEmployeesLoading ? '—' : employees.length} size="xl" chip={{ icon: Users, tone: 'indigo' }} onClick={() => router.push('/hr/teams')} /> },
+        { id: 'pending-leaves-count', title: 'Pending Leaves', sizes: ['s', 'm'], size: 's', tone: 'orange', content: <StatCard label="Pending Leaves" value={isLeavesLoading ? '—' : pendingLeaves} size="xl" chip={{ icon: Clock, tone: 'amber' }} onClick={() => router.push('/hr/leaves')} /> },
+        { id: 'avg-hours', title: 'Average Hours Worked', sizes: ['s', 'm'], size: 's', content: <AvgHoursWorkedCard employees={employees} timesheets={timesheets} viewerRole="hr" /> },
+        { id: 'active-now', title: 'Active Employees', sizes: ['s', 'm'], size: 's', tone: 'ink', content: <ActiveEmployeesCard employees={employees} timesheets={timesheets} viewerRole="hr" /> },
+        { id: 'leave-requests', title: 'Pending Leave Requests', sizes: ['l', 'xl'], size: 'l', content: (
+          <SectionCard title="Pending Leave Requests" subtitle="Requests awaiting your decision." count={pendingLeaves} action={<ButtonLink href="/hr/leaves" variant="ghost" size="sm">Full Kanban board →</ButtonLink>}>
+            <div className="divide-y divide-slate-100">
+              {isLeavesLoading && <div className="p-4"><ListSkeleton rows={3} /></div>}
+              {!isLeavesLoading && leaves.filter(l => l.status === 'pending').slice(0, 5).map(l => (
+                <div key={l.id} className="px-4 md:px-6 py-3.5 flex items-center justify-between gap-4">
+                  <div>
+                    <div className="font-semibold text-slate-900 text-sm">{nameFor(l.employeeName)}</div>
+                    <div className="text-xs text-slate-500 mt-0.5">{l.type} · {l.duration}</div>
+                  </div>
+                  <Badge variant="warning">Pending</Badge>
+                </div>
+              ))}
+              {!isLeavesLoading && pendingLeaves === 0 && <EmptyState py={6} size="xs">No pending leave requests.</EmptyState>}
             </div>
-          ))}
-          {!isLeavesLoading && pendingLeaves === 0 && <EmptyState py={6} size="xs">No pending leave requests.</EmptyState>}
-        </div>
-      </SectionCard>
-
-      {/* Dynamic Org Calendar */}
-      <SectionCard title="Organisation Calendar" subtitle="Leaves, task deadlines, and schedule conflicts — all teams in one view.">
-        <div className="p-3 md:p-6"><OrgCalendar leaves={leaves} tasks={tasks} employees={employees} /></div>
-      </SectionCard>
-
-      <AnnouncementsSection role="hr" isCreateOpen={isAnnounceOpen} onCreateClose={() => setIsAnnounceOpen(false)} />
-
-      <MaintenanceNoticeManager createdBy="HR Manager" />
+          </SectionCard>
+        ) },
+        { id: 'announcements', title: 'Recent Announcements', sizes: ['l', 'xl'], size: 'l', keepMounted: true, content: <AnnouncementsSection role="hr" isCreateOpen={isAnnounceOpen} onCreateClose={() => setIsAnnounceOpen(false)} /> },
+        { id: 'calendar', title: 'Organisation Calendar', sizes: ['xl', 'xxl'], size: 'xxl', content: (
+          <SectionCard title="Organisation Calendar" subtitle="Leaves, task deadlines, and schedule conflicts — all teams in one view.">
+            <div className="p-3 md:p-6"><OrgCalendar leaves={leaves} tasks={tasks} employees={employees} /></div>
+          </SectionCard>
+        ) },
+        { id: 'tasks-due', title: 'Tasks Due', sizes: ['l', 'xl'], size: 'l', content: <TasksDueCard tasks={tasks} root="/hr" /> },
+        { id: 'open-tickets', title: 'Open Tickets', sizes: ['s', 'm'], size: 's', content: <OpenTicketsStat root="/hr" /> },
+        { id: 'maintenance', title: 'System Maintenance Notices', sizes: ['l', 'xl'], size: 'l', content: <MaintenanceNoticeManager createdBy="HR Manager" /> },
+      ]} />
 
       {/* --- MODALS --- */}
 

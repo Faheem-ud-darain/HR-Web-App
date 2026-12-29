@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { useNewRequest } from '@/lib/newItem';
+import React, { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { useProfiles, useTickets, hrActions, Ticket, Profile, displayName, isTechnicalSupportMember } from '@/lib/hrData';
 import { getSessionEmail } from '@/lib/session';
 import { useStickToBottom } from '@/lib/useStickToBottom';
@@ -40,6 +41,8 @@ export function TicketsView({ role }: TicketsViewProps) {
 
   // Dialogs and the full-size image viewer
   const [isNewOpen, setIsNewOpen] = useState(false);
+  const openNewTicket = useCallback(() => { if (role === 'employee') setIsNewOpen(true); }, [role]);
+  useNewRequest('ticket', openNewTicket);
   const [inspectEmployee, setInspectEmployee] = useState<Profile | null>(null);
   const [lightbox, setLightbox] = useState<{ src: string; name?: string } | null>(null);
   // "Forward to HR & Admin" is hr/admin only, gated by `role` directly rather than `isPrivileged` (which also

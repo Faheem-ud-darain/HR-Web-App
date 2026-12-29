@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { requireSession, verifyPassword, hashPassword } from '@/lib/serverAuth';
 import type { PbRow } from '@/lib/pbTypes';
 import { classifySelfProfilePatch } from '@/lib/profileSelfFields';
+import { cleanLayout } from '@/lib/core/dashboardLayout';
 import { DOCS_BUDGET_BYTES, cleanChangeRequests, docSizesByItem, missingResubmissions, overBudgetMessage, storedDocsBytes } from '@/lib/core/onboarding';
 import {
   adminFindProfileByEmail,
@@ -68,6 +69,7 @@ export async function GET(request: Request) {
       companyPhone: extras?.companyPhone || '',
       cvFileName: docs?.cvFileName || '',
       identityDocs: docs?.identityDocs || [],
+      dashboardLayout: cleanLayout(extras?.dashboardLayout),
       passportFileName: docs?.passportFileName || '',
       // How much of the shared documents budget is used (the files themselves are never sent here).
       docsBytes: storedDocsBytes(docs),
@@ -180,6 +182,10 @@ export async function PATCH(request: Request) {
     const extraUpdates: PbRow = {};
     for (const key of KV_EXTRA_KEYS) {
       if (body[key] !== undefined) extraUpdates[key] = body[key];
+    }
+    if (body.dashboardLayout !== undefined) {
+      const layout = cleanLayout(body.dashboardLayout);
+      if (layout) extraUpdates.dashboardLayout = layout;
     }
     if (Object.keys(docUpdates).length > 0) {
       await adminMergeDocs(profile.id, docUpdates, existingDocs);

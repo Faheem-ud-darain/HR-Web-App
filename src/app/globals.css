@@ -1456,3 +1456,12 @@ svg[data-icon='square'] { --icon-pose: scale(1.12); }
 /* A saved sign-in was found at boot (themeBoot.ts): don't flash the HOME page before the redirect to the dashboard. Only the home page
    (app/page.tsx) carries .landing-home and removes the mark; the other public pages (changelog, privacy, support, careers) stay visible. */
 html[data-signed-in] .landing-home { visibility: hidden; }
+
+/* Dashboard cards: whatever a card holds fills the size chosen for it, and scrolls inside it. */
+.dash-cell { height: 100%; }
+.dash-cell > * { height: 100%; margin: 0; overflow: auto; border-radius: 1.5rem; }
+.dash-cell > div[class*="bg-card"] { overscroll-behavior: auto; scrollbar-width: thin; }
+/* One card filled with the brand colour, or black, with everything on it in white. */
+.dash-cell.dash-orange > * { background: linear-gradient(135deg, #f97316, #ea580c); border-color: transparent; }
+.dash-cell.dash-ink > * { background: #111113; border-color: #2c2c2e; }
+.dash-cell.dash-orange > * :is(p, span, h3), .dash-cell.dash-ink > * :is(p, span, h3) { color: #fff; }

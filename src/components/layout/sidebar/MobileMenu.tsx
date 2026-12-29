@@ -4,14 +4,15 @@ import { useEscapeToClose } from '@/lib/useEscapeToClose';
 import React, { useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { AnimatePresence, LazyMotion, domAnimation, m, useReducedMotion } from 'framer-motion';
-import { XIcon as X, UserCircleIcon as UserCircle, SunIcon as Sun, MoonIcon as Moon, SignOutIcon as SignOut, FlagIcon as Flag } from '@/components/ui/icons';
+import { XIcon as X, NotePencilIcon as NotePencil, MagnifyingGlassIcon as Search, SunIcon as Sun, MoonIcon as Moon, SignOutIcon as SignOut, FlagIcon as Flag } from '@/components/ui/icons';
 import { Avatar } from '@/components/ui/Avatar';
 import { compactName } from '@/lib/core/names';
 import { useAccountActions } from '../topnav/useAccountActions';
-import { IconButton } from '@/components/ui/IconButton';
+import { openGlobalSearch } from '@/lib/openGlobalSearch';
+import { requestNew } from '@/lib/newItem';
 import { pushModal, popModal } from '@/lib/modalStack';
 import { useDialogFocus } from '@/lib/useDialogFocus';
-import { isNavActive, navDotKey, type DotKey, type NavGroup, type NavItem, type NavRole } from '@/lib/core/nav';
+import { isNavActive, navDotKey, navRoot, type DotKey, type NavGroup, type NavItem, type NavRole } from '@/lib/core/nav';
 import { ActivityDot, NavGlyph } from './NavLink';
 
 interface MobileMenuProps {
@@ -27,7 +28,8 @@ interface MobileMenuProps {
 }
 
 // The phone's menu: opened from the button in the top bar, it slides in from the right (the side the button is on) over the page with the same
-// grouped pages as the desktop sidebar. Closes on a tap outside, on Escape, and on choosing a page.
+// pages as the desktop sidebar: the most used in large rows, the rest as a plain list, and a floating bar with the
+// main "new" action, search and the profile. Closes on a tap outside, on Escape, and on choosing a page.
 export function MobileMenu({ role, pathname, open, onClose, groups, policy, dots, account }: MobileMenuProps) {
   const { dark, roleLabel, goToProfile, reportProblem, toggleTheme, signOut } = useAccountActions({ role, email: account.email });
   const panelRef = useRef<HTMLDivElement>(null);
@@ -42,8 +44,19 @@ export function MobileMenu({ role, pathname, open, onClose, groups, policy, dots
   }, [open]);
   useEscapeToClose(open, onClose);
 
-  const row = 'w-full flex items-center gap-3 px-3 min-h-11 rounded-xl text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors';
-  const link = (item: NavItem) => {
+  const root = navRoot(role);
+  const all = groups.flatMap(group => group.items);
+  // The few pages used most get the large rows at the top; everything else is a plain list under its heading.
+  const topHrefs = [root, `${root}/assistant`, `${root}/team-chats`, `${root}/chat`, `${root}/tickets`];
+  const top = topHrefs.map(href => all.find(item => item.href === href)).filter((item): item is NavItem => !!item);
+  const rest = groups
+    .map(group => ({ title: group.title, items: group.items.filter(item => !topHrefs.includes(item.href)) }))
+    .filter(group => group.items.length > 0);
+  // The one thing each person starts most often from anywhere.
+  const create = role === 'admin' || role === 'hr' ? { label: 'New task', kind: 'task' as const, href: `${root}/tasks` } : { label: 'New ticket', kind: 'ticket' as const, href: `${root}/tickets` };
+
+  const plainRow = 'w-full flex items-center gap-3 min-h-12 rounded-2xl px-3 text-base text-slate-900 active:bg-slate-100 transition-colors';
+  const link = (item: NavItem, large = false) => {
     const active = isNavActive(pathname, item.href, role);
     const dotKey = navDotKey(item.href);
     return (
@@ -52,13 +65,11 @@ export function MobileMenu({ role, pathname, open, onClose, groups, policy, dots
         href={item.href}
         onClick={onClose}
         aria-current={active ? 'page' : undefined}
-        className={`flex items-center gap-3 px-3 min-h-11 rounded-xl text-sm font-semibold transition-colors ${active ? 'bg-orange-50 text-orange-700' : 'text-slate-700 hover:bg-slate-50'}`}
+        className={`flex items-center rounded-2xl px-3 transition-colors active:bg-slate-100 ${large ? 'gap-5 min-h-14 text-xl font-semibold' : 'gap-3 min-h-12 text-base'} ${active ? 'bg-orange-50 text-orange-700 font-semibold' : 'text-slate-900'}`}
       >
-        <span className="relative shrink-0">
-          <NavGlyph icon={item.icon} active={active} className={`h-5 w-5 ${active ? 'text-orange-600' : 'text-slate-500'}`} />
-          {dotKey && dots[dotKey] && <ActivityDot className="-top-0.5 -right-0.5" />}
-        </span>
-        {item.name}
+        {large && <NavGlyph icon={item.icon} active={active} className={`h-7 w-7 shrink-0 ${active ? 'text-orange-600' : 'text-slate-900'}`} />}
+        <span className="truncate">{item.name}</span>
+        {dotKey && dots[dotKey] && <span className="relative h-2 w-2 shrink-0"><ActivityDot className="inset-0" /></span>}
       </Link>
     );
   };
@@ -70,7 +81,7 @@ export function MobileMenu({ role, pathname, open, onClose, groups, policy, dots
       <AnimatePresence>
         {open && (
           <div className="md:hidden fixed inset-0 z-[100]">
-            <m.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={slide} onClick={onClose} className="absolute inset-0 bg-slate-900/40" />
+            <m.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={slide} onClick={onClose} className="absolute inset-0 bg-black/40" />
             <m.div
               ref={panelRef}
               role="dialog"
@@ -81,40 +92,44 @@ export function MobileMenu({ role, pathname, open, onClose, groups, policy, dots
               animate={{ x: 0 }}
               exit={{ x: '100%' }}
               transition={slide}
-              className="absolute right-0 inset-y-0 w-[min(20rem,86vw)] bg-white shadow-2xl rounded-l-3xl overflow-hidden flex flex-col pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]"
+              className="absolute right-0 inset-y-0 w-[min(24rem,88vw)] bg-white shadow-2xl overflow-hidden flex flex-col pt-[env(safe-area-inset-top)]"
             >
-              <div className="h-14 shrink-0 flex items-center justify-between gap-3 pl-5 pr-2 border-b border-slate-200">
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <Avatar src={account.picture} name={account.name || 'User'} size={32} />
-                  <div className="min-w-0 leading-tight">
-                    <p className="text-sm font-bold text-slate-900 truncate" title={account.name}>{compactName(account.name)}</p>
-                    <p className="text-caption font-semibold text-slate-500 capitalize">{roleLabel}</p>
-                  </div>
-                </div>
-                <IconButton label="Close menu" onClick={onClose}><X className="h-5 w-5" /></IconButton>
+              <div className="shrink-0 flex justify-end px-3 pt-2">
+                <button type="button" aria-label="Close menu" onClick={onClose} className="glass h-11 w-11 rounded-full grid place-items-center text-slate-900"><X className="h-5 w-5" /></button>
               </div>
-              <nav aria-label="Main" className="flex-1 overflow-y-auto px-3 py-3 space-y-4">
-                {groups.map(group => (
+              {/* The bottom padding is the room the floating buttons take, so the last row can always be scrolled above them. */}
+              <nav aria-label="Main" className="flex-1 overflow-y-auto px-3 pb-[calc(6rem+env(safe-area-inset-bottom))] space-y-6">
+                <div>{top.map(item => link(item, true))}</div>
+                {rest.map(group => (
                   <div key={group.title ?? 'home'}>
-                    {group.title && <p className="px-3 pb-1 text-caption font-bold uppercase tracking-wider text-slate-500">{group.title}</p>}
-                    <div className="space-y-0.5">{group.items.map(link)}</div>
+                    {group.title && <p className="px-3 pb-1 text-sm font-semibold text-slate-500">{group.title}</p>}
+                    {group.items.map(item => link(item))}
                   </div>
                 ))}
+                <div>
+                  <p className="px-3 pb-1 text-sm font-semibold text-slate-500">Account</p>
+                  {link(policy)}
+                  <button type="button" onClick={() => { onClose(); reportProblem(); }} className={plainRow}>
+                    <Flag className="h-5 w-5 text-slate-500" aria-hidden="true" /> Report a problem
+                  </button>
+                  <button type="button" onClick={e => toggleTheme(e.currentTarget)} className={plainRow}>
+                    {dark ? <Sun className="h-5 w-5 text-slate-500" aria-hidden="true" /> : <Moon className="h-5 w-5 text-slate-500" aria-hidden="true" />} {dark ? 'Light mode' : 'Dark mode'}
+                  </button>
+                  <button type="button" onClick={() => { onClose(); void signOut(); }} className={`${plainRow} text-rose-600`}>
+                    <SignOut className="h-5 w-5 text-rose-500" aria-hidden="true" /> Sign out
+                  </button>
+                </div>
               </nav>
-              <div className="shrink-0 border-t border-slate-200 p-3 space-y-0.5">
-                {link(policy)}
-                <button type="button" onClick={() => { onClose(); goToProfile(); }} className={row}>
-                  <UserCircle className="h-5 w-5 text-slate-500" aria-hidden="true" /> My profile
-                </button>
-                <button type="button" onClick={() => { onClose(); reportProblem(); }} className={row}>
-                  <Flag className="h-5 w-5 text-slate-500" aria-hidden="true" /> Report a problem
-                </button>
-                <button type="button" onClick={e => toggleTheme(e.currentTarget)} className={row}>
-                  {dark ? <Sun className="h-5 w-5 text-slate-500" aria-hidden="true" /> : <Moon className="h-5 w-5 text-slate-500" aria-hidden="true" />} {dark ? 'Light mode' : 'Dark mode'}
-                </button>
-                <button type="button" onClick={() => { onClose(); void signOut(); }} className={`${row} text-rose-600 hover:bg-rose-50`}>
-                  <SignOut className="h-5 w-5 text-rose-500" aria-hidden="true" /> Sign out
-                </button>
+              <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-center justify-between gap-3 px-4 pb-[calc(1rem+env(safe-area-inset-bottom))]">
+                <Link href={create.href} onClick={() => { onClose(); requestNew(create.kind); }} className="pointer-events-auto flex items-center gap-2 h-14 rounded-full bg-orange-600 px-6 text-base font-semibold text-white shadow-lg active:scale-97 transition-transform">
+                  <NotePencil className="h-5 w-5" aria-hidden="true" /> {create.label}
+                </Link>
+                <div className="pointer-events-auto glass flex items-center gap-1 h-14 rounded-full px-2">
+                  <button type="button" aria-label="Search" onClick={() => { onClose(); openGlobalSearch(); }} className="h-11 w-11 rounded-full grid place-items-center text-slate-900"><Search className="h-6 w-6" /></button>
+                  <button type="button" aria-label={`My profile: ${compactName(account.name)}, ${roleLabel}`} onClick={() => { onClose(); goToProfile(); }} className="h-11 w-11 rounded-full grid place-items-center">
+                    <Avatar src={account.picture} name={account.name || 'User'} size={36} />
+                  </button>
+                </div>
               </div>
             </m.div>
           </div>

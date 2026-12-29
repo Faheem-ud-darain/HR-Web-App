@@ -15,7 +15,9 @@ import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { useRouter } from 'next/navigation';
 import { TimesheetReviewModal } from "@/app/(dashboard)/employee/_components/TimesheetReviewModal";
 import { DashboardGreeting } from './_components/DashboardGreeting';
-import { EmployeeStats } from './_components/EmployeeStats';
+import { useEmployeeStatCards } from './_components/EmployeeStats';
+import { DashboardGrid } from '@/components/dashboard/DashboardGrid';
+import type { CardSize } from '@/lib/core/dashboardLayout';
 import { TasksCard } from './_components/TasksCard';
 import { RecentLeavesCard } from './_components/RecentLeavesCard';
 import { AnnouncementsCard } from './_components/AnnouncementsCard';
@@ -497,6 +499,8 @@ export default function EmployeeDashboard() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [myAnnouncements.length, userProfile?.email]);
 
+  const statCards = useEmployeeStatCards({ profile: userProfile, leaves: allLeaves, tasksNeedingAttention, payroll: payrollSelf });
+
   return (
     <div className="space-y-4 md:space-y-6">
       <DashboardGreeting profile={userProfile} now={now} />
@@ -506,21 +510,15 @@ export default function EmployeeDashboard() {
       <ShiftControlCard shiftActive={shiftActive} userProfile={userProfile} geoPermission={geo.permission} liveDistance={geo.liveDistance} gpsNote={geo.gpsNote} isTrackingLiveFor={isTrackingLiveFor} setPingingTracker={setPingingTracker} setTrackerHeartbeat={setTrackerHeartbeat} onStartBlocked={setStartBlock} onShortShift={setShortShift} setShiftActive={setShiftActive} openShiftRef={openShiftRef} refetchTimesheets={refetchTimesheets} pingingTracker={pingingTracker} allTimesheets={allTimesheets} geoErrorMsg={geo.error} onEnableLocation={geo.accept} onUseThisDevice={geo.useThisDevice} trackerHeartbeat={trackerHeartbeat} shiftKnown={allTimesheets !== undefined} shiftLoadFailed={timesheetsFailed && allTimesheets === undefined} onRetryShift={() => { void refetchTimesheets(); }} />
 
 
-      <EmployeeStats profile={userProfile} leaves={allLeaves} tasksNeedingAttention={tasksNeedingAttention} payroll={payrollSelf} />
-
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 md:gap-6 items-start">
-        {/* Announcements lead on a phone (they are what changes day to day); on a desktop they sit beside the work. */}
-        <div className="space-y-4 md:space-y-6 lg:col-span-7 lg:order-1 order-2">
-          <TasksCard tasks={myTasks} now={now} onOpen={setSelectedTask} />
-          <RecentLeavesCard leaves={leaves} query={searchQuery} />
-        </div>
-        <div className="space-y-4 md:space-y-6 lg:col-span-5 lg:order-2 order-1">
-          <AnnouncementsCard announcements={myAnnouncements} email={userProfile?.email} readMap={announcementReadMap} loading={isInitialLoading} />
-          <TeamCard me={userProfile} everyone={allEmployees} loading={isInitialLoading} />
-          {userProfile?.isTeamLead && <TeamMonitorCard lead={userProfile} everyone={allEmployees} isTrackingLiveFor={isTrackingLiveFor} onReview={handleOpenReviewModal} />}
-          <ReferralCard />
-        </div>
-      </div>
+      <DashboardGrid cards={[
+        ...statCards,
+        { id: 'announcements', title: 'Company Announcements', sizes: ['l', 'xl'], size: 'l', content: <AnnouncementsCard announcements={myAnnouncements} email={userProfile?.email} readMap={announcementReadMap} loading={isInitialLoading} /> },
+        { id: 'tasks', title: 'My Tasks', sizes: ['l', 'xl'], size: 'l', content: <TasksCard tasks={myTasks} now={now} onOpen={setSelectedTask} /> },
+        { id: 'recent-leaves', title: 'Recent Leave Requests', sizes: ['l', 'xl'], size: 'l', content: <RecentLeavesCard leaves={leaves} query={searchQuery} /> },
+        { id: 'team', title: 'My Team', sizes: ['l', 'xl'], size: 'l', content: <TeamCard me={userProfile} everyone={allEmployees} loading={isInitialLoading} /> },
+        ...(userProfile?.isTeamLead ? [{ id: 'team-monitor', title: 'Team Tracker Monitor', sizes: ['l', 'xl'] as CardSize[], size: 'l' as const, content: <TeamMonitorCard lead={userProfile} everyone={allEmployees} isTrackingLiveFor={isTrackingLiveFor} onReview={handleOpenReviewModal} /> }] : []),
+        { id: 'referral', title: 'Referral', sizes: ['m', 'l'], size: 'l', content: <ReferralCard /> },
+      ]} />
 
       {/* Start Shift prompts. Each blocks the shift for a different reason; see isMobileDevice and TRACKER_MIN_VERSION in
           trackerSetup.ts. */}
