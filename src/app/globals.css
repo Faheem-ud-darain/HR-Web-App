@@ -1464,4 +1464,6 @@ html[data-signed-in] .landing-home { visibility: hidden; }
 /* One card filled with the brand colour, or black, with everything on it in white. */
 .dash-cell.dash-orange > * { background: linear-gradient(135deg, #f97316, #ea580c); border-color: transparent; }
 .dash-cell.dash-ink > * { background: #111113; border-color: #2c2c2e; }
-.dash-cell.dash-orange > * :is(p, span, h3), .dash-cell.dash-ink > * :is(p, span, h3) { color: #fff; }
+/* Status badges keep their own colours. */
+.dash-cell.dash-orange > * :is(p, span, h3):not([data-badge], [data-badge] *),
+.dash-cell.dash-ink > * :is(p, span, h3):not([data-badge], [data-badge] *) { color: #fff; }

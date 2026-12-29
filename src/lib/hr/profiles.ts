@@ -196,8 +196,10 @@ export function useProfileDocuments(profileId: string | null | undefined) {
 }
 
 export function useProfileSelf() {
+  // Per account: another tab can change who is signed in, and one person's record must not be shown as another's.
+  const email = (getSessionEmail() || '').toLowerCase();
   return useQuery({
-    queryKey: ['profile_self'],
+    queryKey: ['profile_self', email],
     queryFn: async (): Promise<ProfileSelf | null> => {
       const token = getAuthToken();
       if (!token) return null;

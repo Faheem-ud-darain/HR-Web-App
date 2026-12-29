@@ -495,6 +495,15 @@ export async function adminMergeExtras(profileId: string, patch: PbJson | ((exis
   const existing = await adminGetExtras(profileId);
   await adminUpsertByField('hr_profile_extras', 'profile_id', profileId, { ...existing, ...(typeof patch === 'function' ? patch(existing) : patch) });
 }
+// A dashboard arrangement is a record of its own: saving it can then never write back over the approval status or
+// anything else HR decides.
+const layoutKey = (profileId: string) => `dashboard_layout_${profileId}`;
+export async function adminGetDashboardLayout(profileId: string): Promise<PbJson> {
+  return (await adminGetKV(layoutKey(profileId)))?.value ?? null;
+}
+export async function adminSetDashboardLayout(profileId: string, layout: PbJson): Promise<void> {
+  await adminSetKV(layoutKey(profileId), layout);
+}
 /** `existing` saves a read when the caller has just loaded the documents (adminGetProfileDocs). */
 export async function adminMergeDocs(profileId: string, patch: PbJson, existing?: PbJson): Promise<void> {
   const current = existing ?? (await adminGetProfileDocs(profileId));

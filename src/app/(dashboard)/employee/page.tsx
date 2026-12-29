@@ -1,7 +1,5 @@
 'use client';
 
-import { ignoreNoReply } from '@/lib/issueReports/capture';
-
 import { NoticeModal } from '@/components/ui/NoticeModal';
 import { TaskDetailModal } from './_components/TaskDetailModal';
 import { ShortShiftModal } from './_components/ShortShiftModal';
@@ -21,6 +19,7 @@ import type { CardSize } from '@/lib/core/dashboardLayout';
 import { TasksCard } from './_components/TasksCard';
 import { RecentLeavesCard } from './_components/RecentLeavesCard';
 import { AnnouncementsCard } from './_components/AnnouncementsCard';
+import { MarkAnnouncementsSeen } from './_components/MarkAnnouncementsSeen';
 import { TeamCard } from './_components/TeamCard';
 import { TeamMonitorCard } from './_components/TeamMonitorCard';
 import { ReferralCard } from './_components/ReferralCard';
@@ -476,28 +475,13 @@ export default function EmployeeDashboard() {
   // the two can never silently disagree about who an announcement is for.
   const myAnnouncements = announcements.filter(ann => isAnnouncementForProfile(ann, userProfile));
 
-  // Unread-announcement highlighting: keep what had been viewed before this visit (announcementSeenRef guards against
-  // replacing it later), so an announcement that was unread when the page loaded stays visibly highlighted for the whole
-  // visit — see the state comment above. markAnnouncementsSeen hands that over before it writes, and writes nothing when
-  // all are recorded, so it is safe to call every time this list changes and to repeat after a dropped connection.
-  useEffect(() => {
-    const email = userProfile?.email;
-    if (!email || myAnnouncements.length === 0) return;
-    let retry: ReturnType<typeof setTimeout> | undefined;
-    let left = false;
-    const onArrival = (before: Record<string, string[]>) => {
-      if (announcementSeenRef.current) return;
-      announcementSeenRef.current = true;
-      setAnnouncementReadMap(before);
-    };
-    const mark = () => void hrActions.markAnnouncementsSeen(myAnnouncements, email, onArrival).catch(err => {
-      ignoreNoReply(err);
-      if (!left) retry = setTimeout(mark, 30_000);
-    });
-    mark();
-    return () => { left = true; clearTimeout(retry); };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [myAnnouncements.length, userProfile?.email]);
+  // Keep what had been viewed before this visit, so an announcement that was unread when the page loaded stays
+  // highlighted for the whole visit (the ref guards against replacing it later).
+  const onSeenBefore = (before: Record<string, string[]>) => {
+    if (announcementSeenRef.current) return;
+    announcementSeenRef.current = true;
+    setAnnouncementReadMap(before);
+  };
 
   const statCards = useStatCards({ profile: userProfile, leaves: allLeaves, tasksNeedingAttention, payroll: payrollSelf });
 
@@ -512,7 +496,13 @@ export default function EmployeeDashboard() {
 
       <DashboardGrid cards={[
         ...statCards,
-        { id: 'announcements', title: 'Company Announcements', sizes: ['l', 'xl'], size: 'l', content: <AnnouncementsCard announcements={myAnnouncements} email={userProfile?.email} readMap={announcementReadMap} loading={isInitialLoading} /> },
+        { id: 'announcements', title: 'Company Announcements', sizes: ['l', 'xl'], size: 'l', content: (
+          <>
+            {/* Recorded as seen only while this card is on the dashboard. */}
+            <MarkAnnouncementsSeen announcements={myAnnouncements} email={userProfile?.email} onBefore={onSeenBefore} />
+            <AnnouncementsCard announcements={myAnnouncements} email={userProfile?.email} readMap={announcementReadMap} loading={isInitialLoading} />
+          </>
+        ) },
         { id: 'tasks', title: 'My Tasks', sizes: ['l', 'xl'], size: 'l', content: <TasksCard tasks={myTasks} now={now} onOpen={setSelectedTask} /> },
         { id: 'recent-leaves', title: 'Recent Leave Requests', sizes: ['l', 'xl'], size: 'l', content: <RecentLeavesCard leaves={leaves} query={searchQuery} /> },
         { id: 'team', title: 'My Team', sizes: ['l', 'xl'], size: 'l', content: <TeamCard me={userProfile} everyone={allEmployees} loading={isInitialLoading} /> },

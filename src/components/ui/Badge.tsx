@@ -27,6 +27,7 @@ const SIZE_STYLES = {
 export function Badge({ children, variant = 'default', size = 'md', className = '', ...props }: BadgeProps) {
   return (
     <span
+      data-badge
       className={`inline-flex items-center rounded-full ${SIZE_STYLES[size]} ${VARIANT_STYLES[variant]} ${className}`}
       {...props}
     >

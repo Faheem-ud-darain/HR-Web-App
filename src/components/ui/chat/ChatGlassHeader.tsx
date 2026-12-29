@@ -1,6 +1,8 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useCallback, useEffect } from 'react';
+import { pushModal, popModal } from '@/lib/modalStack';
+import { useEscapeToClose } from '@/lib/useEscapeToClose';
 import { CaretDownIcon as CaretDown, ChatCircleIcon as MessageCircle, DotsThreeIcon as Dots, FolderOpenIcon as FolderOpen, MegaphoneIcon as Megaphone, SlidersHorizontalIcon as SlidersHorizontal, UsersIcon as Users } from '@/components/ui/icons';
 import { Avatar } from '@/components/ui/Avatar';
 import { DismissibleArea } from '@/components/ui/DismissibleArea';
@@ -42,6 +44,14 @@ export function ChatGlassHeader(p: ChatGlassHeaderProps) {
   const canSwitch = p.teams.length > 1;
   const documents = p.panel === 'documents';
   const matches = p.teams.filter(t => p.searchTextFor(t).toLowerCase().includes(query.trim().toLowerCase()));
+  const closeMenu = useCallback(() => setMenuOpen(false), []);
+  // Counted as an open layer, so Back (and Escape) closes the menu instead of leaving the conversation.
+  useEffect(() => {
+    if (!menuOpen) return;
+    pushModal();
+    return () => popModal();
+  }, [menuOpen]);
+  useEscapeToClose(menuOpen, closeMenu);
   const closePicker = () => { setPicking(false); setQuery(''); };
   const pick = (action: () => void) => () => { setMenuOpen(false); action(); };
 

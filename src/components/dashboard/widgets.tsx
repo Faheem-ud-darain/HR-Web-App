@@ -13,9 +13,9 @@ const SHOWN = 50;
 
 export function OpenTicketsStat({ root }: { root: '/hr' | '/admin' }) {
   const router = useRouter();
-  const { data, isLoading } = useTickets(SHOWN, 'open');
+  const { data } = useTickets(SHOWN, 'open', { strict: true });
   const count = data?.length ?? 0;
-  return <StatCard label="Open Tickets" value={isLoading || !data ? '—' : count >= SHOWN ? `${SHOWN}+` : count} size="xl" chip={{ icon: QuestionIcon, tone: 'orange' }} onClick={() => router.push(`${root}/tickets`)} />;
+  return <StatCard label="Open Tickets" value={!data ? '—' : count >= SHOWN ? `${SHOWN}+` : count} size="xl" chip={{ icon: QuestionIcon, tone: 'orange' }} onClick={() => router.push(`${root}/tickets`)} />;
 }
 
 /** Unfinished tasks, the soonest deadline first. */

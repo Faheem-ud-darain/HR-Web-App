@@ -8,6 +8,8 @@ import {
   adminFindProfileByEmail,
   adminUpdateProfile,
   adminGetExtras,
+  adminGetDashboardLayout,
+  adminSetDashboardLayout,
   adminMergeExtras,
   adminMergeDocs,
   adminUploadProfilePicture,
@@ -55,9 +57,10 @@ export async function GET(request: Request) {
     const profile = await adminFindProfileByEmail(session.email);
     if (!profile) return NextResponse.json({ error: 'Profile not found.' }, { status: 404 });
 
-    const [extras, docs] = await Promise.all([
+    const [extras, docs, layout] = await Promise.all([
       adminGetExtras(profile.id),
       adminGetProfileDocs(profile.id),
+      adminGetDashboardLayout(profile.id).catch(() => null), // a layout that cannot be read must not hide the profile
     ]);
 
     return NextResponse.json({
@@ -69,7 +72,7 @@ export async function GET(request: Request) {
       companyPhone: extras?.companyPhone || '',
       cvFileName: docs?.cvFileName || '',
       identityDocs: docs?.identityDocs || [],
-      dashboardLayout: cleanLayout(extras?.dashboardLayout),
+      dashboardLayout: cleanLayout(layout),
       passportFileName: docs?.passportFileName || '',
       // How much of the shared documents budget is used (the files themselves are never sent here).
       docsBytes: storedDocsBytes(docs),
@@ -185,7 +188,7 @@ export async function PATCH(request: Request) {
     }
     if (body.dashboardLayout !== undefined) {
       const layout = cleanLayout(body.dashboardLayout);
-      if (layout) extraUpdates.dashboardLayout = layout;
+      if (layout) await adminSetDashboardLayout(profile.id, layout);
     }
     if (Object.keys(docUpdates).length > 0) {
       await adminMergeDocs(profile.id, docUpdates, existingDocs);

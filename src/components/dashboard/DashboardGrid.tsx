@@ -49,7 +49,7 @@ export function DashboardGrid({ cards }: { cards: DashboardCard[] }) {
         )}
       </div>
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 grid-flow-row-dense auto-rows-[11.5rem] gap-3 md:gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-4 grid-flow-row auto-rows-[11.5rem] gap-3 md:gap-4">
         {placed.map((card, i) => {
           const spec = byId.get(card.id)!;
           return (

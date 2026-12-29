@@ -28,7 +28,7 @@ export function cleanLayout(value: unknown): DashboardLayout | null {
   const placed: PlacedCard[] = [];
   for (const card of cards.slice(0, MAX_CARDS)) {
     const { id, size } = (card ?? {}) as Record<string, unknown>;
-    if (!isId(id) || seen.has(id) || typeof size !== 'string' || !(size in CARD_SIZES)) continue;
+    if (!isId(id) || seen.has(id) || typeof size !== 'string' || !Object.prototype.hasOwnProperty.call(CARD_SIZES, size)) continue;
     seen.add(id);
     placed.push({ id, size: size as CardSize });
   }
@@ -70,7 +70,6 @@ export type LayoutChange =
 export function changeLayout(specs: CardSpec[], layout: DashboardLayout | null, change: LayoutChange, at = Date.now()): DashboardLayout {
   const offered = new Set(specs.map(s => s.id));
   const shown = visibleCards(specs, layout);
-  const hidden = (layout?.cards ?? []).filter(c => !offered.has(c.id));
   let cards = shown;
   let removed = layout?.removed ?? [];
   if (change.type === 'remove') {
@@ -90,5 +89,8 @@ export function changeLayout(specs: CardSpec[], layout: DashboardLayout | null, 
       cards.splice(to, 0, ...cards.splice(from, 1));
     }
   }
-  return { at, cards: [...cards, ...hidden], removed };
+  // Back into the places they held, so changing one card does not quietly move another that is not on screen.
+  const merged = [...cards];
+  (layout?.cards ?? []).forEach((card, i) => { if (!offered.has(card.id)) merged.splice(Math.min(i, merged.length), 0, card); });
+  return { at, cards: merged, removed };
 }

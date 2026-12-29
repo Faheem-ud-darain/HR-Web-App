@@ -467,11 +467,15 @@ export function pbMarkIdsInField(collection: string, field: string, entityIds: s
   return next;
 }
 
+// Each request is cancelled after this long, so one that never answers cannot hold the lock other tabs wait for.
+const MARK_TIMEOUT_MS = 15_000;
+const bounded = () => ({ requestKey: null, ...(typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? { signal: AbortSignal.timeout(MARK_TIMEOUT_MS) } : {}) });
+
 async function markIds(collection: string, field: string, entityIds: string[], email: string, onBefore?: (ids: string[]) => void): Promise<void> {
   const emailLower = email.toLowerCase();
   let existing: PbJson = null;
   try {
-    existing = await pb.collection(collection).getFirstListItem(pbFilter('email = {:email}', { email: emailLower }), { requestKey: null });
+    existing = await pb.collection(collection).getFirstListItem(pbFilter('email = {:email}', { email: emailLower }), bounded());
   } catch (err) {
     if (isUnreachable(err)) throw err; // could not look: creating a row now would collide with the existing one
     existing = null;
@@ -481,18 +485,18 @@ async function markIds(collection: string, field: string, entityIds: string[], e
   const merged = Array.from(new Set([...current, ...entityIds]));
   if (existing) {
     if (merged.length === current.length) return; // nothing new to persist
-    await pb.collection(collection).update(existing.id, { [field]: merged }, { requestKey: null });
+    await pb.collection(collection).update(existing.id, { [field]: merged }, bounded());
   } else {
     try {
-      await pb.collection(collection).create({ email: emailLower, [field]: merged }, { requestKey: null });
+      await pb.collection(collection).create({ email: emailLower, [field]: merged }, bounded());
     } catch (err) {
       // The row appeared meanwhile (a lost reply, or another tab): add to it instead.
       if (isUnreachable(err)) throw err;
-      const row = await pb.collection(collection).getFirstListItem(pbFilter('email = {:email}', { email: emailLower }), { requestKey: null }).catch(() => null);
+      const row = await pb.collection(collection).getFirstListItem(pbFilter('email = {:email}', { email: emailLower }), bounded()).catch(() => null);
       if (!row) throw err;
       const have: string[] = Array.isArray(row[field]) ? row[field] : [];
       const all = Array.from(new Set([...have, ...entityIds]));
-      if (all.length !== have.length) await pb.collection(collection).update(row.id, { [field]: all }, { requestKey: null });
+      if (all.length !== have.length) await pb.collection(collection).update(row.id, { [field]: all }, bounded());
     }
   }
   // Next read of this map must see the write.

@@ -25,6 +25,13 @@ describe('the cards on a dashboard', () => {
     const layout = { at: 1, cards: [{ id: 'payslip', size: 's' as const }], removed: [] };
     expect(changeLayout(specs, layout, { type: 'remove', id: 'a' }, 2).cards.map(c => c.id)).toContain('payslip');
   });
+  it('does not move an unavailable card when another one changes', () => {
+    const layout = { at: 1, cards: [{ id: 'a', size: 's' as const }, { id: 'payslip', size: 's' as const }, { id: 'b', size: 'l' as const }], removed: [] };
+    expect(changeLayout(specs, layout, { type: 'resize', id: 'b', size: 'xl' }, 2).cards.map(c => c.id)).toEqual(['a', 'payslip', 'b']);
+  });
+  it('does not take a built-in property name as a size', () => {
+    expect(cleanLayout({ cards: [{ id: 'a', size: 'constructor' }, { id: 'b', size: 'toString' }], removed: [] })?.cards).toEqual([]);
+  });
   it('falls back to the usual size for a size the card does not come in', () => {
     expect(visibleCards(specs, { at: 1, cards: [{ id: 'a', size: 'xxl' }], removed: ['b'] })).toEqual([{ id: 'a', size: 's' }]);
   });

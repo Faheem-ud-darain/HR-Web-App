@@ -136,7 +136,7 @@ function toTicket(t: PbRow): Ticket {
 // plus (for Technical Support team members) the technical department's queue —
 // asked of the server directly instead of downloading the latest tickets of
 // the whole company and hiding the rest client-side.
-export function useTickets(limit: number = 50, status?: 'open' | 'closed', options: { enabled?: boolean } = {}) {
+export function useTickets(limit: number = 50, status?: 'open' | 'closed', options: { enabled?: boolean; strict?: boolean } = {}) {
   const email = (getSessionEmail() || '').toLowerCase();
   const role = getSessionRole() || '';
   const staff = isStaffRole(role);
@@ -144,7 +144,7 @@ export function useTickets(limit: number = 50, status?: 'open' | 'closed', optio
   const technical = !staff && isTechnicalSupportMember(roster?.find(p => p.email?.toLowerCase() === email)?.teams);
   const viewer = { role, email, technical };
   return useQuery({
-    queryKey: ['hr_tickets', limit, status || 'all', staff ? 'staff' : email, technical],
+    queryKey: ['hr_tickets', limit, status || 'all', staff ? 'staff' : email, technical, !!options.strict],
     enabled: (staff || !!email) && (options.enabled ?? true),
     queryFn: async () => {
       try {
@@ -161,6 +161,8 @@ export function useTickets(limit: number = 50, status?: 'open' | 'closed', optio
         return fetchesEveryTicket(viewer) ? tickets : tickets.filter(t => canSeeTicket(viewer, t));
       } catch (err) {
         console.error('[hrData] getList error in hr_tickets:', err);
+        // Lists show what they can; a count must be able to say it does not know.
+        if (options.strict) throw err;
         return [];
       }
     },
