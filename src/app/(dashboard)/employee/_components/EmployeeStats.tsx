@@ -11,7 +11,7 @@ import { formatMoney, getAccruedPTOForDisplay, getPTOAccrualDate, getRemainingPT
 
 // The four numbers an employee checks most: leave left, leave earned so far, tasks that need attention, and this month's
 // pay. Each is a card of its own, so each person can keep, size and order them.
-export function useEmployeeStatCards({ profile, leaves, tasksNeedingAttention, payroll }: { profile: Profile | null; leaves: LeaveApplication[] | undefined; tasksNeedingAttention: number; payroll: PayrollSelf | null | undefined }): DashboardCard[] {
+export function useStatCards({ profile, leaves, tasksNeedingAttention, payroll }: { profile: Profile | null; leaves: LeaveApplication[] | undefined; tasksNeedingAttention: number; payroll: PayrollSelf | null | undefined }): DashboardCard[] {
   const router = useRouter();
   const record = payroll?.payrollRecord;
   const net = record ? netPay(record) : 0;

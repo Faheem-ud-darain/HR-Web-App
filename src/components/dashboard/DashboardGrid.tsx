@@ -20,13 +20,15 @@ export type DashboardCard = CardSpec & {
 // The dashboard: cards on a fixed grid, which each person arranges for themselves. "Customise" shows on every card the
 // sizes it comes in, arrows to move it (or drag it) and a button to take it off; removed cards wait under "Add card".
 export function DashboardGrid({ cards }: { cards: DashboardCard[] }) {
-  const { layout, change, reset, save, failed } = useDashboardLayout(cards);
+  // Only which card and what size is ever stored: what the cards show never reaches the layout.
+  const specs: CardSpec[] = cards.map(({ id, sizes, size, off }) => ({ id, sizes, size, off }));
+  const { layout, change, reset, save, failed } = useDashboardLayout(specs);
   const [editing, setEditing] = useState(false);
   const [adding, setAdding] = useState(false);
   const [dragged, setDragged] = useState<string | null>(null);
 
   const byId = new Map(cards.map(c => [c.id, c]));
-  const placed = visibleCards(cards, layout);
+  const placed = visibleCards(specs, layout);
   const off = cards.filter(c => !placed.some(p => p.id === c.id));
   const done = () => { setEditing(false); setAdding(false); void save(); };
   const toolButton = 'h-9 min-w-9 px-2 grid place-items-center rounded-full text-xs font-bold text-white hover:bg-white/15 disabled:opacity-30';

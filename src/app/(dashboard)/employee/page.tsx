@@ -15,7 +15,7 @@ import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { useRouter } from 'next/navigation';
 import { TimesheetReviewModal } from "@/app/(dashboard)/employee/_components/TimesheetReviewModal";
 import { DashboardGreeting } from './_components/DashboardGreeting';
-import { useEmployeeStatCards } from './_components/EmployeeStats';
+import { useStatCards } from './_components/EmployeeStats';
 import { DashboardGrid } from '@/components/dashboard/DashboardGrid';
 import type { CardSize } from '@/lib/core/dashboardLayout';
 import { TasksCard } from './_components/TasksCard';
@@ -499,7 +499,7 @@ export default function EmployeeDashboard() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [myAnnouncements.length, userProfile?.email]);
 
-  const statCards = useEmployeeStatCards({ profile: userProfile, leaves: allLeaves, tasksNeedingAttention, payroll: payrollSelf });
+  const statCards = useStatCards({ profile: userProfile, leaves: allLeaves, tasksNeedingAttention, payroll: payrollSelf });
 
   return (
     <div className="space-y-4 md:space-y-6">
