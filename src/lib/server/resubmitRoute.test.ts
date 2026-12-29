@@ -35,7 +35,7 @@ describe('sending requested changes', () => {
     expect(update).not.toHaveBeenCalled();
   });
   it('goes back to pending with nothing left marked once all are sent', async () => {
-    const res = await send({ cvFileName: 'cv.pdf', cvFileData: 'data:application/pdf;base64,AA', bankName: 'B', accountNumber: '123456', iban: '', approvalStatus: 'pending' });
+    const res = await send({ cvFileName: 'cv.pdf', cvFileData: 'data:application/pdf;base64,AA', bankName: 'B', accountNumber: '123456', iban: 'PK36SCBL0000001123456702', approvalStatus: 'pending' });
     expect(res.status).toBe(200);
     expect(merge).toHaveBeenCalledWith('abcdefghij12345', { approvalStatus: 'pending', approvalChanges: [] });
   });
@@ -44,6 +44,23 @@ describe('sending requested changes', () => {
     expect((await send({ onboardingCompleted: false })).status).toBe(400);
     expect(merge).not.toHaveBeenCalled();
     expect(update).not.toHaveBeenCalled();
+  });
+  it('needs the IBAN with bank details, unless the bank is a wallet', async () => {
+    extras = { approvalStatus: 'rejected', approvalChanges: [{ item: 'bank', reason: 'wrong' }] };
+    const bank = { accountNumber: '03001234567', iban: '', approvalStatus: 'pending' };
+    expect((await send({ ...bank, bankName: 'Meezan' })).status).toBe(400);
+    expect((await send({ ...bank, bankName: 'JazzCash' })).status).toBe(200);
+  });
+  it('checks marked items even before onboarding was completed', async () => {
+    row = { onboarding_completed: false };
+    expect((await send({ onboardingCompleted: true, approvalStatus: 'pending' })).status).toBe(400);
+  });
+  it('keeps a decision HR makes while the files are uploading', async () => {
+    const { adminMergeDocs } = await import('@/lib/pbAdmin');
+    vi.mocked(adminMergeDocs).mockImplementationOnce(async () => { extras = { approvalStatus: 'approved', approvalReviewedAt: 'just now' }; });
+    const res = await send({ cvFileName: 'cv.pdf', cvFileData: 'data:application/pdf;base64,AA', bankName: 'JazzCash', accountNumber: '03001234567', approvalStatus: 'pending' });
+    expect(res.status).toBe(200);
+    expect(merge).not.toHaveBeenCalled();
   });
   it('needs both sides of a CNIC', async () => {
     extras = { approvalStatus: 'rejected', approvalChanges: [{ item: 'identity', reason: 'blurry' }] };

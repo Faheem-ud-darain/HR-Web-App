@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { hrActions, updateProfileSelf, type Profile } from '@/lib/hrData';
+import { hrActions, updateProfileSelf, useProfileSelf, type Profile } from '@/lib/hrData';
 import {
   CHANGE_ITEMS, DOCS_BUDGET_BYTES, docsBytes, identityScansNeeded, validateBankDetails, type ChangeItem, type ChangeRequest,
 } from '@/lib/core/onboarding';
@@ -28,13 +28,21 @@ export function ChangesForm({ profile, changes }: { profile: Profile; changes: C
   const [busy, setBusy] = useState<ChangeItem | null>(null);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
+  const { data: stored } = useProfileSelf();
+
+  // The documents not asked for again stay stored, so they count against the same size budget.
+  const retained = (['cv', 'identity', 'passport'] as const)
+    .filter(item => !changes.some(c => c.item === item))
+    .reduce((sum, item) => sum + (stored?.docSizes?.[item] ?? 0), 0);
 
   const pick = (item: ChangeItem, kind: 'pdf' | 'image', store: (doc: UploadedDoc) => void) => async (file: File | undefined) => {
     if (!file) return;
     setError('');
     setBusy(item);
     try {
-      store(await readDocument(file, kind, DOCS_BUDGET_BYTES - docsBytes(cv?.data, ...identity.map(d => d.data), passport?.data)));
+      // A CV or passport chosen a second time replaces the first, so the first does not count.
+      const chosen = docsBytes(item === 'cv' ? null : cv?.data, ...identity.map(d => d.data), item === 'passport' ? null : passport?.data);
+      store(await readDocument(file, kind, DOCS_BUDGET_BYTES - retained - chosen));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not read that file. Please try again.');
     } finally {
@@ -69,7 +77,8 @@ export function ChangesForm({ profile, changes }: { profile: Profile; changes: C
       return setError(err instanceof Error ? err.message : 'Could not send your changes. Please try again.');
     }
     // Saved. Telling HR is best effort: a failure here must not ask the person to send it all again.
-    await Promise.allSettled(['hr', 'admin'].map(r => hrActions.addNotification('all', r, `${profile.fullName} sent the requested changes and is waiting for approval.`)));
+    // Not awaited: a notification that hangs must not hold the button.
+    void Promise.allSettled(['hr', 'admin'].map(r => hrActions.addNotification('all', r, `${profile.fullName} sent the requested changes and is waiting for approval.`)));
     await queryClient.invalidateQueries({ queryKey: ['hr_profiles'] });
     setSending(false);
   };

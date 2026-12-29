@@ -117,10 +117,12 @@ export function useOnboardingForm(profile: Profile) {
     } catch (err) {
       console.error('Failed to complete onboarding:', err);
       setSaving(false);
-      return setError('Failed to save onboarding data. Please try again.');
+      // The server's own words, for example which item HR asked for is still missing.
+      return setError(err instanceof Error ? err.message : 'Failed to save onboarding data. Please try again.');
     }
     // The save worked. Telling HR is best effort: if it fails the person is still submitted, so do not ask them to retry.
-    await Promise.allSettled(['hr', 'admin'].map(r => hrActions.addNotification('all', r, `${profile.fullName} completed onboarding and is waiting for document approval.`)));
+    // Not awaited: a notification that hangs must not hold the button.
+    void Promise.allSettled(['hr', 'admin'].map(r => hrActions.addNotification('all', r, `${profile.fullName} completed onboarding and is waiting for document approval.`)));
     // Refresh the profile: the layout then shows the "awaiting approval" screen in place of the wizard.
     await queryClient.invalidateQueries({ queryKey: ['hr_profiles'] });
     setSaving(false);

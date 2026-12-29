@@ -103,7 +103,7 @@ describe('change requests', () => {
   });
   it('names what a resubmission leaves out', () => {
     const asked = cleanChangeRequests([{ item: 'bank', reason: 'x' }, { item: 'identity', reason: 'y' }]);
-    expect(missingResubmissions(asked, { bankName: 'B', accountNumber: '1', identityDocs: [] })).toEqual(['Identity document']);
-    expect(missingResubmissions(asked, { bankName: 'B', accountNumber: '1', identityDocs: [{ name: 'a', data: 'd' }] }, 'USA')).toEqual([]);
+    expect(missingResubmissions(asked, { bankName: 'B', accountNumber: '1', iban: '021000021', identityDocs: [] })).toEqual(['Identity document']);
+    expect(missingResubmissions(asked, { bankName: 'B', accountNumber: '1', iban: '021000021', identityDocs: [{ name: 'a', data: 'd' }] }, 'USA')).toEqual([]);
   });
 });

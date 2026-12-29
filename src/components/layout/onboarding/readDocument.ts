@@ -15,5 +15,8 @@ export async function readDocument(file: File, kind: 'pdf' | 'image', left: numb
     return { name: file.name, data };
   }
   if (left < 20_000) throw new Error(overBudgetMessage(left));
-  return { name: file.name, data: await compressImageToWebP(file, 0.75, Math.min(MAX_DOCUMENT_IMAGE_BYTES, left)) };
+  const data = await compressImageToWebP(file, 0.75, Math.min(MAX_DOCUMENT_IMAGE_BYTES, left));
+  // The compressor gives its best try even when that is still too big.
+  if (data.length > left) throw new Error(overBudgetMessage(left));
+  return { name: file.name, data };
 }

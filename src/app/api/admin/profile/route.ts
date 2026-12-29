@@ -133,6 +133,8 @@ export async function POST(request: Request) {
       }
       const hashed = await hashPassword(newPassword);
       await adminUpdateProfile(profileId, { password: hashed });
+      // No longer a password the person chose, so the next approval asks them to change it again.
+      await adminMergeExtras(profileId, { mustChangePassword: null });
     }
 
     if (Object.keys(overlay).length > 0) {
@@ -190,8 +192,9 @@ export async function PUT(request: Request) {
         // Plan 013 step 2: approval is the point where the employee is
         // expected to stop using the HR-issued temp password — force a
         // change on their next login rather than leaving it open-ended.
-        // Cleared by /api/profile/me's change-password path once they do.
-        mustChangePassword: !changedPassword,
+        // Cleared by /api/profile/me's change-password path once they do. Left out, not written as
+        // false, when already done: a password reset happening right now must keep its `true`.
+        ...(changedPassword ? {} : { mustChangePassword: true }),
       });
       return NextResponse.json({ ok: true });
     }

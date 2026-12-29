@@ -5,6 +5,8 @@ let session: { email: string; role: string } | null = null;
 const target = { email: 'target@x.us', role: 'employee' };
 const updateProfile = vi.fn(async () => {});
 const created = vi.fn(async () => ({ id: 'newprofile00001' }));
+const mergeExtras = vi.fn(async (_id: string, _patch: Record<string, unknown>) => {});
+let extras: Record<string, unknown> = {};
 
 vi.mock('@/lib/serverAuth', () => ({
   requireSession: vi.fn(async () => session),
@@ -16,7 +18,8 @@ vi.mock('@/lib/pbAdmin', () => ({
   adminUploadProfilePicture: vi.fn(async () => {}),
   adminUpsertByField: vi.fn(async () => {}),
   adminDeleteByField: vi.fn(async () => {}),
-  adminMergeExtras: vi.fn(async () => {}),
+  adminMergeExtras: mergeExtras,
+  adminGetExtras: vi.fn(async () => extras),
   adminMergeDocs: vi.fn(async () => {}),
   adminGetProfileIdentity: vi.fn(async () => ({ ...target })),
   pbAdminFetch: created,
@@ -26,7 +29,7 @@ const { POST, PUT, PATCH } = await import('@/app/api/admin/profile/route');
 const ID = 'abcdefghij12345';
 const req = (method: string, body: unknown) => new Request('http://x/api/admin/profile', { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
 
-beforeEach(() => { vi.clearAllMocks(); session = null; target.role = 'employee'; target.email = 'target@x.us'; });
+beforeEach(() => { vi.clearAllMocks(); session = null; extras = {}; target.role = 'employee'; target.email = 'target@x.us'; });
 
 describe('POST /api/admin/profile (field updates)', () => {
   it('refuses a caller that is not signed in or not HR/Admin', async () => {
@@ -98,5 +101,23 @@ describe('PATCH /api/admin/profile (add employee)', () => {
     expect((await PATCH(req('PATCH', { action: 'addEmployee', profile: { fullName: 'N', email: 'n@x.us', role: 'employee' } }))).status).toBe(200);
     session = { email: 'boss@x.us', role: 'admin' };
     expect((await PATCH(req('PATCH', { action: 'addEmployee', profile: { fullName: 'N2', email: 'n2@x.us', role: 'admin' } }))).status).toBe(200);
+  });
+});
+
+describe('the forced password change', () => {
+  it('is asked for again after HR replaces the password', async () => {
+    session = { email: 'hr@x.us', role: 'hr' };
+    await POST(req('POST', { profileId: ID, updates: { password: 'newpassword1' } }));
+    expect(mergeExtras).toHaveBeenCalledWith(ID, { mustChangePassword: null });
+  });
+  it('is asked for on approval, unless the person already chose their own password', async () => {
+    session = { email: 'hr@x.us', role: 'hr' };
+    extras = { mustChangePassword: null };
+    await PUT(req('PUT', { action: 'approveOnboarding', profileId: ID }));
+    expect(mergeExtras.mock.calls[0][1]).toHaveProperty('mustChangePassword', true);
+    mergeExtras.mockClear();
+    extras = { mustChangePassword: false };
+    await PUT(req('PUT', { action: 'approveOnboarding', profileId: ID }));
+    expect(mergeExtras.mock.calls[0][1]).not.toHaveProperty('mustChangePassword');
   });
 });

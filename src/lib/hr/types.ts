@@ -516,6 +516,8 @@ export interface ProfileSelf {
   passportFileName: string;
   /** How much of the shared documents budget is used (see DOCS_BUDGET_BYTES). */
   docsBytes?: number;
+  /** The same, split by document. */
+  docSizes?: { cv: number; identity: number; passport: number };
 }
 
 

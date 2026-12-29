@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { requireSession, verifyPassword, hashPassword } from '@/lib/serverAuth';
 import type { PbRow } from '@/lib/pbTypes';
 import { classifySelfProfilePatch } from '@/lib/profileSelfFields';
-import { DOCS_BUDGET_BYTES, cleanChangeRequests, missingResubmissions, overBudgetMessage, storedDocsBytes } from '@/lib/core/onboarding';
+import { DOCS_BUDGET_BYTES, cleanChangeRequests, docSizesByItem, missingResubmissions, overBudgetMessage, storedDocsBytes } from '@/lib/core/onboarding';
 import {
   adminFindProfileByEmail,
   adminUpdateProfile,
@@ -71,6 +71,7 @@ export async function GET(request: Request) {
       passportFileName: docs?.passportFileName || '',
       // How much of the shared documents budget is used (the files themselves are never sent here).
       docsBytes: storedDocsBytes(docs),
+      docSizes: docSizesByItem(docs),
       // File *data* (base64) is intentionally omitted from the GET response
       // beyond what's needed to show "a document is on file" — the profile
       // page only needs the filenames to render its "Uploaded" state, not
@@ -137,9 +138,8 @@ export async function PATCH(request: Request) {
 
     // Someone HR sent back must send every item HR marked. Checked before anything is written.
     const current = checked.submitsOnboarding ? await adminGetExtras(profile.id) : null;
-    // Only the redo-the-whole-wizard path (no items marked, or onboarding not yet completed) is exempt.
     const asked = current?.approvalStatus === 'rejected' ? cleanChangeRequests(current.approvalChanges) : [];
-    if (asked.length > 0 && (profile.onboarding_completed || body.onboardingCompleted !== true)) {
+    if (asked.length > 0) {
       const missing = missingResubmissions(asked, body, profile.region);
       if (missing.length > 0) return NextResponse.json({ error: `Still needed: ${missing.join(', ')}.` }, { status: 400 });
     }
@@ -190,7 +190,8 @@ export async function PATCH(request: Request) {
     }
 
     // Written last, so a submission only reaches HR once everything in it has been saved.
-    if (current && current.approvalStatus !== 'approved') {
+    // HR may have decided again while the files were uploading; that newer decision stands.
+    if (current && current.approvalStatus !== 'approved' && (await adminGetExtras(profile.id)).approvalReviewedAt === current.approvalReviewedAt) {
       // Server decides the status: 'pending' (HR/Admin approve or reject elsewhere). An already
       // approved profile is left approved.
       extraUpdates.approvalStatus = 'pending';
