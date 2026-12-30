@@ -1,7 +1,7 @@
 // Plain TypeScript. The rules behind "What's New": the entries are written in code (lib/changelogEntries.ts), newest first, and a
 // person has seen them up to one entry id.
 
-export type ChangelogPreviewKind = 'stack' | 'dates' | 'readmore' | 'layout' | 'dashboard' | 'profile' | 'landing' | 'theme' | 'motion' | 'phone';
+export type ChangelogPreviewKind = 'stack' | 'dates' | 'readmore' | 'layout' | 'dashboard' | 'profile' | 'landing' | 'theme' | 'motion' | 'phone' | 'arrange' | 'menu' | 'chat' | 'back' | 'resubmit';
 
 /** A release: a named group of entries shown together on the changelog page. */
 export interface ChangelogUpdate {
@@ -12,6 +12,8 @@ export interface ChangelogUpdate {
   tagline: string;
   /** "October 30, 2026" */
   when: string;
+  /** Already old news: it stays on the changelog page, without the badge, and never pops up. */
+  read?: boolean;
   entries: ChangelogEntry[];
 }
 

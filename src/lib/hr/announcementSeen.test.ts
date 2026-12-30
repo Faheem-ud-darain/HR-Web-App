@@ -34,7 +34,7 @@ describe('viewing announcements', () => {
     let before = {};
     await notificationActions.markAnnouncementsSeen([ann('old'), ann('new'), ann('big', true)], 'a@b.us', b => { before = b; });
     expect(rows.get('a@b.us')).toEqual(['old']);
-    expect(rows.get('a+seen@b.us')).toEqual(['new', 'seen:big']);
+    expect(rows.get('a@b.us.seen.invalid')).toEqual(['new', 'seen:big']);
     expect(Object.keys(before)).toEqual(['old']);
     const after = await readMap();
     expect(after).toEqual({ old: ['a@b.us'], new: ['a@b.us'], 'seen:big': ['a@b.us'] });

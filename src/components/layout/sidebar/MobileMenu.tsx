@@ -27,7 +27,7 @@ interface MobileMenuProps {
   account: { name: string; picture: string | null; email: string | null };
 }
 
-// The phone's menu: opened from the button in the top bar, it slides in from the right (the side the button is on) over the page with the same
+// The phone's menu: opened from the button in the top bar, it slides in from the left (the side the button is on) over the page with the same
 // pages as the desktop sidebar: the most used in large rows, the rest as a plain list, and a floating bar with the
 // main "new" action, search and the profile. Closes on a tap outside, on Escape, and on choosing a page.
 export function MobileMenu({ role, pathname, open, onClose, groups, policy, dots, account }: MobileMenuProps) {
@@ -81,24 +81,24 @@ export function MobileMenu({ role, pathname, open, onClose, groups, policy, dots
       <AnimatePresence>
         {open && (
           <div className="md:hidden fixed inset-0 z-[100]">
-            <m.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={slide} onClick={onClose} className="absolute inset-0 bg-black/40" />
+            <m.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={slide} onClick={onClose} className="menu-scrim absolute inset-0" />
             <m.div
               ref={panelRef}
               role="dialog"
               aria-modal="true"
               aria-label="Main menu"
               tabIndex={-1}
-              initial={{ x: '100%' }}
+              initial={{ x: '-100%' }}
               animate={{ x: 0 }}
-              exit={{ x: '100%' }}
+              exit={{ x: '-100%' }}
               transition={slide}
-              className="absolute right-0 inset-y-0 w-[min(24rem,88vw)] bg-white shadow-2xl overflow-hidden flex flex-col pt-[env(safe-area-inset-top)]"
+              className="absolute left-0 inset-y-0 w-[min(24rem,88vw)] menu-glass overflow-hidden flex flex-col pt-[env(safe-area-inset-top)]"
             >
-              <div className="shrink-0 flex justify-end px-3 pt-2">
+              <div className="shrink-0 flex justify-start px-3 pt-2">
                 <button type="button" aria-label="Close menu" onClick={onClose} className="glass h-11 w-11 rounded-full grid place-items-center text-slate-900"><X className="h-5 w-5" /></button>
               </div>
               {/* The bottom padding is the room the floating buttons take, so the last row can always be scrolled above them. */}
-              <nav aria-label="Main" className="flex-1 overflow-y-auto px-3 pb-[calc(6rem+env(safe-area-inset-bottom))] space-y-6">
+              <nav aria-label="Main" className="flex-1 overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden pl-3 pr-7 pb-[calc(6rem+env(safe-area-inset-bottom))] space-y-6">
                 <div>{top.map(item => link(item, true))}</div>
                 {rest.map(group => (
                   <div key={group.title ?? 'home'}>
@@ -120,7 +120,7 @@ export function MobileMenu({ role, pathname, open, onClose, groups, policy, dots
                   </button>
                 </div>
               </nav>
-              <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-center justify-between gap-3 px-4 pb-[calc(1rem+env(safe-area-inset-bottom))]">
+              <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-center justify-between gap-3 pl-4 pr-8 pb-[calc(1rem+env(safe-area-inset-bottom))]">
                 <Link href={create.href} onClick={() => { onClose(); requestNew(create.kind); }} className="pointer-events-auto flex items-center gap-2 h-14 rounded-full bg-orange-600 px-6 text-base font-semibold text-white shadow-lg active:scale-97 transition-transform">
                   <NotePencil className="h-5 w-5" aria-hidden="true" /> {create.label}
                 </Link>

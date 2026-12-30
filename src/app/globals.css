@@ -366,6 +366,26 @@ button:active {
   }
 }
 
+/* The phone menu has no left edge. The page behind it is blurred and tinted with the menu's own colour, and the menu
+   fades from nothing into that colour, so there is no step in shade where one ends and the other begins. */
+@utility menu-scrim {
+  background: color-mix(in srgb, var(--glass-solid) 55%, transparent);
+  -webkit-backdrop-filter: blur(24px) saturate(160%);
+  backdrop-filter: blur(24px) saturate(160%);
+  @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+    background: rgb(0 0 0 / 0.5);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+@utility menu-glass {
+  background: linear-gradient(270deg, transparent 0, color-mix(in srgb, var(--glass-solid) 8%, transparent) 1rem, color-mix(in srgb, var(--glass-solid) 28%, transparent) 2rem, color-mix(in srgb, var(--glass-solid) 60%, transparent) 3.25rem, color-mix(in srgb, var(--glass-solid) 86%, transparent) 4.5rem, var(--glass-solid) 6rem);
+  @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+    background: var(--glass-solid);
+    border-right: 1px solid var(--glass-line);
+  }
+}
+
 /* Popover/dropdown/banner entrance (improve-animations plan 001) — replaces
    dead `animate-in fade-in slide-in-from-top-* duration-150` classNames that
    compiled to nothing since tailwindcss-animate is not installed in this
@@ -1061,6 +1081,8 @@ input[type='radio']:focus-visible {
 :root[data-theme='dark'] .popover-enter {
   background-color: #1c1c1e;
 }
+/* The dark dialog colour above would fill in behind the menu's frosted edge. */
+:root[data-theme='dark'] [role='dialog'][aria-modal='true'].menu-glass { background-color: transparent; }
 :root[data-theme='dark'] [role='dialog'][aria-modal='true'] input,
 :root[data-theme='dark'] [role='dialog'][aria-modal='true'] textarea,
 :root[data-theme='dark'] [role='dialog'][aria-modal='true'] select {
@@ -1409,8 +1431,46 @@ svg[data-icon='square'] { --icon-pose: scale(1.12); }
   50%, 65% { clip-path: inset(0 0 0 0); }
   100% { clip-path: inset(0 100% 0 0); }
 }
+@keyframes cl-swap-right {
+  0%, 20% { transform: translateX(0); }
+  45%, 80% { transform: translateX(calc(100% + 8px)); }
+  100% { transform: translateX(0); }
+}
+@keyframes cl-swap-left {
+  0%, 20% { transform: translateX(0); }
+  45%, 80% { transform: translateX(calc(-100% - 8px)); }
+  100% { transform: translateX(0); }
+}
+@keyframes cl-drawer {
+  0%, 15% { transform: translateX(-110%); }
+  35%, 80% { transform: translateX(0); }
+  100% { transform: translateX(-110%); }
+}
+@keyframes cl-fade {
+  0%, 15%, 100% { opacity: 0; }
+  35%, 80% { opacity: 1; }
+}
+@keyframes cl-rise {
+  0%, 15% { transform: translateY(0); }
+  55%, 85% { transform: translateY(-28px); }
+  100% { transform: translateY(0); }
+}
+@keyframes cl-press {
+  0%, 30%, 45%, 100% { transform: scale(1); }
+  37% { transform: scale(0.8); }
+}
+@keyframes cl-dismiss {
+  0%, 35% { transform: translateY(0); }
+  55%, 85% { transform: translateY(110%); }
+  100% { transform: translateY(0); }
+}
+@keyframes cl-fix {
+  0%, 35% { opacity: 1; }
+  50%, 90% { opacity: 0; }
+  100% { opacity: 1; }
+}
 @media (prefers-reduced-motion: reduce) {
-  [class*="animate-[cl-"] { animation: none !important; }
+  .cl-preview * { animation: none !important; }
 }
 
 /* The "What's new" badge: black with white text on light, and the inverse (white with black text) in dark mode. */
@@ -1461,6 +1521,10 @@ html[data-signed-in] .landing-home { visibility: hidden; }
 .dash-cell { height: 100%; }
 .dash-cell > * { height: 100%; margin: 0; overflow: auto; border-radius: 1.5rem; }
 .dash-cell > div[class*="bg-card"] { overscroll-behavior: auto; scrollbar-width: thin; }
+/* A small card is a few pixels too short for the full-height chart, which made it scroll for nothing. */
+.dash-cell svg.h-10 { height: 1.75rem; }
+/* While arranging, a card cannot be used, so it shows no scrollbar either. */
+.dash-cell[inert] > * { overflow: hidden; }
 /* One card filled with the brand colour, or black, with everything on it in white. */
 .dash-cell.dash-orange > * { background: linear-gradient(135deg, #f97316, #ea580c); border-color: transparent; }
 .dash-cell.dash-ink > * { background: #111113; border-color: #2c2c2e; }

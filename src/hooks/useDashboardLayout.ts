@@ -24,8 +24,12 @@ export function useDashboardLayout(specs: CardSpec[]) {
   const queryClient = useQueryClient();
   const [edited, setEdited] = useState<{ email: string; layout: DashboardLayout } | null>(null);
   const stored = cleanLayout(mine?.dashboardLayout);
+  // Changes being tried out: nothing is kept until they are saved, so cancelling only has to drop them.
+  const [draft, setDraft] = useState<{ email: string; layout: DashboardLayout } | null>(null);
   // An edit belongs to whoever made it: another account signing in on this browser must not inherit it.
-  const layout = edited?.email === email ? edited.layout : newerLayout(read(key), stored);
+  // The later of this device's copy and the account's, so a newer arrangement from another device takes over.
+  const kept = newerLayout(edited?.email === email ? edited.layout : read(key), stored);
+  const layout = draft?.email === email ? draft.layout : kept;
   const [failed, setFailed] = useState(false);
 
   const keep = (next: DashboardLayout) => {
@@ -35,19 +39,33 @@ export function useDashboardLayout(specs: CardSpec[]) {
   return {
     layout,
     failed,
-    change: (change: LayoutChange) => keep(changeLayout(specs, layout, change)),
-    reset: () => keep({ at: Date.now(), cards: [], removed: [] }),
-    /** Sends the arrangement to the account once editing is done: also one an earlier visit could not send. */
+    change: (change: LayoutChange) => setDraft({ email, layout: changeLayout(specs, layout, change) }),
+    reset: () => setDraft({ email, layout: { at: Date.now(), cards: [], removed: [] } }),
+    cancel: () => setDraft(null),
+    /** Keeps the arrangement and sends it to the account: also one an earlier visit could not send. */
     save: () => {
-      if (!layout || (stored && stored.at >= layout.at)) return;
+      setDraft(null);
+      if (!layout) return;
+      // A change made here is newer than every copy seen so far, even when this device's clock is behind.
+      const next = layout === kept ? layout : { ...layout, at: Math.max(layout.at, (kept?.at ?? 0) + 1) };
+      if (next !== layout) keep(next);
+      // The account's arrangement could not be read: sending now might replace a newer one, so it waits for a later save.
+      if (mine?.dashboardLayoutUnknown) {
+        setFailed(true);
+        void queryClient.invalidateQueries({ queryKey: ['profile_self', email] });
+        return;
+      }
+      if (stored && stored.at >= next.at) return;
       setFailed(false);
       saving = saving.then(async () => {
         try {
           if ((getSessionEmail() || '').toLowerCase() !== email) return;
-          await updateProfileSelf({ dashboardLayout: layout });
-          queryClient.setQueryData(['profile_self', email], (old: object | null | undefined) => (old ? { ...old, dashboardLayout: layout } : old));
+          await updateProfileSelf({ dashboardLayout: next });
+          queryClient.setQueryData(['profile_self', email], (old: object | null | undefined) => (old ? { ...old, dashboardLayout: next } : old));
         } catch {
           setFailed(true);
+          // It may have been refused for a newer one: fetching the account again brings that one in.
+          void queryClient.invalidateQueries({ queryKey: ['profile_self', email] });
         }
       });
     },

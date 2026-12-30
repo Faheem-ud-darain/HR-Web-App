@@ -57,10 +57,12 @@ export async function GET(request: Request) {
     const profile = await adminFindProfileByEmail(session.email);
     if (!profile) return NextResponse.json({ error: 'Profile not found.' }, { status: 404 });
 
+    let layoutUnknown = false;
     const [extras, docs, layout] = await Promise.all([
       adminGetExtras(profile.id),
       adminGetProfileDocs(profile.id),
-      adminGetDashboardLayout(profile.id).catch(() => null), // a layout that cannot be read must not hide the profile
+      // A layout that cannot be read must not hide the profile, but it must not look like there is none either.
+      adminGetDashboardLayout(profile.id).catch(() => { layoutUnknown = true; return null; }),
     ]);
 
     return NextResponse.json({
@@ -73,6 +75,7 @@ export async function GET(request: Request) {
       cvFileName: docs?.cvFileName || '',
       identityDocs: docs?.identityDocs || [],
       dashboardLayout: cleanLayout(layout),
+      dashboardLayoutUnknown: layoutUnknown,
       passportFileName: docs?.passportFileName || '',
       // How much of the shared documents budget is used (the files themselves are never sent here).
       docsBytes: storedDocsBytes(docs),
@@ -171,6 +174,16 @@ export async function PATCH(request: Request) {
       }
     }
 
+    // Another device may have saved a newer arrangement since this one was loaded. (A check, not a lock: the database has
+    // no conditional write, so two saves in the same instant can still cross.)
+    const layout = body.dashboardLayout !== undefined ? cleanLayout(body.dashboardLayout) : null;
+    if (layout) {
+      const current = cleanLayout(await adminGetDashboardLayout(profile.id));
+      if (current && current.at > layout.at) {
+        return NextResponse.json({ error: 'A newer dashboard layout was saved on another device.' }, { status: 409 });
+      }
+    }
+
     const realFields: PbRow = {};
     for (const [clientKey, pbKey] of Object.entries(REAL_FIELD_MAP)) {
       if (body[clientKey] !== undefined) realFields[pbKey] = body[clientKey];
@@ -186,10 +199,7 @@ export async function PATCH(request: Request) {
     for (const key of KV_EXTRA_KEYS) {
       if (body[key] !== undefined) extraUpdates[key] = body[key];
     }
-    if (body.dashboardLayout !== undefined) {
-      const layout = cleanLayout(body.dashboardLayout);
-      if (layout) await adminSetDashboardLayout(profile.id, layout);
-    }
+    if (layout) await adminSetDashboardLayout(profile.id, layout);
     if (Object.keys(docUpdates).length > 0) {
       await adminMergeDocs(profile.id, docUpdates, existingDocs);
     }

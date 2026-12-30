@@ -434,9 +434,10 @@ function resolveReadScope(scope: ReadScope = 'own'): { key: string; filter?: str
 }
 
 // What a person was only SHOWN is kept in a second row of the same collection, so saving it can never write over what they
-// acknowledged, whichever tab or device does it. The address stays a valid email in case the column checks for one.
-export const viewsRowEmail = (email: string): string => email.toLowerCase().replace('@', '+seen@');
-const ownerOfRow = (rowEmail: string): string => rowEmail.replace(/\+seen@/i, '@');
+// acknowledged, whichever tab or device does it. Its key still looks like an email, in case the column checks for one, but ends
+// in a reserved domain (.invalid) that no real account can have, so it can never be somebody else's address.
+export const viewsRowEmail = (email: string): string => `${email.toLowerCase()}.seen.invalid`;
+const ownerOfRow = (rowEmail: string): string => rowEmail.replace(/\.seen\.invalid$/i, '');
 
 export async function pbGetIdSetMap(collection: string, field: string, readScope: ReadScope = 'own', withViews = false): Promise<Record<string, string[]>> {
   let scope = resolveReadScope(readScope);

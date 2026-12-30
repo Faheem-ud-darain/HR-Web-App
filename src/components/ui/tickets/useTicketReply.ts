@@ -57,7 +57,7 @@ export function useTicketReply({ selectedTicket, role, currentEmail, userProfile
       sending = true;
       const sentText = replyMsg;
       const sentFile = replyFile;
-      await hrActions.addTicketReply(selectedTicket, {
+      const { notified } = await hrActions.addTicketReply(selectedTicket, {
         senderName,
         senderRole: role,
         senderEmail: currentEmail,
@@ -66,6 +66,7 @@ export function useTicketReply({ selectedTicket, role, currentEmail, userProfile
       });
 
       onSent();
+      if (!notified) setReplyFileError('Your reply was sent, but the other side could not be notified. Do not send it again; tell them directly if it is urgent.');
       // The box stays usable while sending, so keep anything typed or attached since.
       setReplyMsg(current => remainingDraft(current, sentText));
       setReplyFile(current => (current === sentFile ? null : current));

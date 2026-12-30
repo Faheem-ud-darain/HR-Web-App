@@ -48,8 +48,11 @@ export function TopNav() {
       <header className={`sticky top-0 z-20 bg-white/90 backdrop-blur-md pt-safe ${chatScreen ? 'max-md:hidden' : ''}`}>
         <div className="min-h-14 md:min-h-16 px-4 md:px-6 flex items-center justify-between gap-2 md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,16rem)_auto] lg:grid-cols-[1fr_minmax(0,28rem)_1fr] md:gap-4">
           <div className="flex items-center gap-1 min-w-0">
+            <IconButton label="Menu" dot={menuDot} onClick={() => setMobileNavOpen(true)} aria-haspopup="dialog" className="-ml-2 md:hidden text-slate-700">
+              <Menu className="h-6 w-6" />
+            </IconButton>
             {title && (
-              <IconButton label="Back" onClick={() => router.back()} className="-ml-2 text-slate-700 md:hidden">
+              <IconButton label="Back" onClick={() => router.back()} className="text-slate-700 md:hidden">
                 <ChevronLeft weight="bold" className="h-6 w-6" aria-hidden="true" />
               </IconButton>
             )}
@@ -66,9 +69,6 @@ export function TopNav() {
             <NotificationBell role={role} email={email} open={menu === 'bell'} onOpenChange={setBell} />
             <span aria-hidden="true" className="hidden md:block h-6 w-px bg-slate-200 mx-1" />
             <ProfileMenu name={name} picture={me?.profilePicture || null} email={email} role={role} open={menu === 'profile'} onOpenChange={setProfile} />
-            <IconButton label="Menu" dot={menuDot} onClick={() => setMobileNavOpen(true)} aria-haspopup="dialog" className="md:hidden text-slate-700">
-              <Menu className="h-6 w-6" />
-            </IconButton>
           </div>
         </div>
       </header>

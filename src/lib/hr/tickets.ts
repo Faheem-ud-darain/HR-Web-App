@@ -144,12 +144,14 @@ export function useTickets(limit: number = 50, status?: 'open' | 'closed', optio
   const technical = !staff && isTechnicalSupportMember(roster?.find(p => p.email?.toLowerCase() === email)?.teams);
   const viewer = { role, email, technical };
   return useQuery({
-    queryKey: ['hr_tickets', limit, status || 'all', staff ? 'staff' : email, technical, !!options.strict],
+    queryKey: ['hr_tickets', limit, status || 'all', staff ? role : email, technical, !!options.strict],
     enabled: (staff || !!email) && (options.enabled ?? true),
     queryFn: async () => {
       try {
         const parts: string[] = [];
         if (status) parts.push(pbFilter('status = {:status}', { status }));
+        // HR does not see the technical queue: leave it out before the limit, or it takes places and inflates counts.
+        if (role === 'hr') parts.push('department != "technical"');
         const query = ticketQuery(viewer);
         if (query) {
           parts.push(query.includeTechnical
@@ -211,7 +213,7 @@ export const ticketActions = {
     void touchActivity(ticketEventScopes({ employeeEmail: ticket.employeeEmail, department: ticket.department }), ticket.employeeEmail);
     return toTicket(created);
   },
-  addTicketReply: async (ticket: Ticket, reply: Omit<TicketReply, 'id' | 'timestamp'>): Promise<void> => {
+  addTicketReply: async (ticket: Ticket, reply: Omit<TicketReply, 'id' | 'timestamp'>): Promise<{ notified: boolean }> => {
     const newReply: TicketReply = { ...reply, id: `rep_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`, timestamp: new Date().toISOString() };
     // Append to the replies as stored NOW (not the possibly stale copy this screen loaded), and start
     // over from the newer version if the ticket changed in between, so concurrent replies are not lost.
@@ -246,7 +248,9 @@ export const ticketActions = {
       }
     } catch (err) {
       console.error('[Tickets] Reply saved, but notifying failed:', err);
+      return { notified: false };
     }
+    return { notified: true };
   },
   updateTicketStatus: async (
     ticket: Ticket,

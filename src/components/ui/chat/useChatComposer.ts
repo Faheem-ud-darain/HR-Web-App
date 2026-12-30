@@ -3,7 +3,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { buildNotificationLink, displayName, hrActions, HR_ADMIN_LINE_TEAM_ID, type Profile, type Team, type TeamDocument } from '@/lib/hrData';
 import { MAX_ATTACHMENT_BYTES, normEmail } from './chatHelpers';
-import { remainingDraft } from '@/lib/core/draft';
+import { remainingDraft, stillMentions } from '@/lib/core/draft';
 
 interface ComposerArgs {
   activeTeamId: string | null;
@@ -176,10 +176,10 @@ export function useChatComposer({ activeTeamId, activeTeam, currentUserEmail, cu
       // The box stays usable while sending, so keep anything typed or attached since.
       setDraft(current => remainingDraft(current, sentText));
       setPendingFile(current => (current === sentFile ? null : current));
-      // Only those notified now: someone mentioned in newly typed text is still to be told.
-      setMentionedProfiles(current => new Map([...current].filter(([, m]) => !captured.includes(m))));
-      // Offsets moved when the sent text was taken off, so the lists are worked out again from what is left.
       const left = remainingDraft(textareaRef.current?.value ?? '', sentText);
+      // Forget those notified now, unless their mention is still in the box (the sent text was edited meanwhile).
+      setMentionedProfiles(current => new Map([...current].filter(([, m]) => !captured.includes(m) || stillMentions(left, displayName(m.profile, currentUserRole)))));
+      // Offsets moved when the sent text was taken off, so the lists are worked out again from what is left.
       showSuggestions(left, left.length);
       // A choice made while this was sending belongs to the next message.
       if (!announcementTouchedRef.current) setDraftIsAnnouncement(false);
