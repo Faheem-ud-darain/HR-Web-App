@@ -1083,6 +1083,10 @@ input[type='radio']:focus-visible {
 }
 /* The dark dialog colour above would fill in behind the menu's frosted edge. */
 :root[data-theme='dark'] [role='dialog'][aria-modal='true'].menu-glass { background-color: transparent; }
+/* With less transparency or more contrast asked for, the menu is solid instead. */
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  :root[data-theme='dark'] [role='dialog'][aria-modal='true'].menu-glass { background-color: var(--glass-solid); }
+}
 :root[data-theme='dark'] [role='dialog'][aria-modal='true'] input,
 :root[data-theme='dark'] [role='dialog'][aria-modal='true'] textarea,
 :root[data-theme='dark'] [role='dialog'][aria-modal='true'] select {

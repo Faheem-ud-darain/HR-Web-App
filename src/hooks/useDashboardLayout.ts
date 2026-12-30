@@ -55,8 +55,8 @@ export function useDashboardLayout(specs: CardSpec[]) {
         void queryClient.invalidateQueries({ queryKey: ['profile_self', email] });
         return;
       }
-      if (stored && stored.at >= next.at) return;
       setFailed(false);
+      if (stored && stored.at >= next.at) return;
       saving = saving.then(async () => {
         try {
           if ((getSessionEmail() || '').toLowerCase() !== email) return;

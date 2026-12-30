@@ -9,7 +9,7 @@ import { useQuery } from '@tanstack/react-query';
 import { pb } from '../pocketbase';
 import type { Ticket, TicketPresence, TicketSeenState, TypingState, TicketReply } from './types';
 import {
-  pbList, pbCreate, pbUpdate, pbDelete, pbUpsertByField, pbFindByField, pbDeleteByField,
+  pbList, pbListStrict, pbCreate, pbUpdate, pbDelete, pbUpsertByField, pbFindByField, pbDeleteByField,
 } from './shared';
 import { hrActions, buildNotificationLink, isTechnicalSupportMember, useProfiles } from '../hrData';
 import { getSessionEmail, getSessionRole } from '../session';
@@ -65,8 +65,9 @@ export const TYPING_STALE_MS = 5 * 1000;
 // Technical Support membership lives in a JSON `teams` column, so it can't be
 // filtered server-side — but only `email` + `teams` are needed, not every
 // profile column (bank details, documents, etc.).
-async function getTechnicalSupportEmails(): Promise<string[]> {
-  const profiles = await pbList('hr_profiles', { fields: 'email,teams' });
+// `list` is pbListStrict where the caller has to know that the lookup failed, rather than find nobody to tell.
+async function getTechnicalSupportEmails(list = pbList): Promise<string[]> {
+  const profiles = await list('hr_profiles', { fields: 'email,teams' });
   return profiles
     .filter((p: PbRow) => isTechnicalSupportMember(p.teams))
     .map((p: PbRow) => p.email)
@@ -237,7 +238,7 @@ export const ticketActions = {
         if (ticket.department === 'hr') {
           await hrActions.addNotification('all', 'hr', `New support message from ${ticket.employeeName} on ticket "${ticket.title}".`, 'ticket', ticket.title, ticket.employeeEmail, buildNotificationLink('hr', 'ticket', ticket.id));
         } else if (ticket.department === 'technical') {
-          const techEmails = await getTechnicalSupportEmails();
+          const techEmails = await getTechnicalSupportEmails(pbListStrict);
           for (const email of techEmails) {
             await hrActions.addNotification(email, 'employee', `New support message from ${ticket.employeeName} on technical ticket "${ticket.title}".`, 'ticket', ticket.title, ticket.employeeEmail, buildNotificationLink('employee', 'ticket', ticket.id));
           }
