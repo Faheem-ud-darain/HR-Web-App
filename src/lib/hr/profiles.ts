@@ -18,8 +18,7 @@ import type { Profile, UserSessionSlot, Screenshot, ProfileSelf } from './types'
 import { pbFilter } from '../pbFilter';
 import {
   pbList, pbListStrict, pbListByEmailField, pbCreate, pbUpdate, pbDelete, pbFindByField, pbUpsertByField, pbDeleteByField, pbDeleteKVByKeys, pbGetKV,
-  looksLikeRealId,
-} from './shared';
+  looksLikeRealId, viewsRowEmail } from './shared';
 import {
   hrActions, getPayrollForEmployeeAdmin, deletePayrollForEmployeeAdmin,
   getCareerApplicationsForEmailAdmin, deleteCareerApplicationsForEmailAdmin,
@@ -520,6 +519,7 @@ export const profileActions = {
           pbDeleteByField('hr_notification_reads', 'email', lower),
           pbDeleteByField('hr_notification_cleared', 'email', lower),
           pbDeleteByField('hr_announcement_reads', 'email', lower),
+          pbDeleteByField('hr_announcement_reads', 'email', viewsRowEmail(lower)),
           pbDeleteByField('hr_message_reads', 'email', lower),
           pbDeleteByField('hr_notification_prefs', 'email', lower),
           pbDeleteByField('hr_user_sessions', 'email', lower),

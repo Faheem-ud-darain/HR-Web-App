@@ -14,7 +14,7 @@ import type {
   Announcement, Profile, MaintenanceNotice, NotificationCategory,
   NotificationPrefs, Notification, NotificationReadMap,
 } from './types';
-import { pbCreate, pbUpdate, pbDelete, pbList, pbFindByField, pbUpsertByField, pbGetKV, pbGetKVStrict, pbSetKV, pbGetReadMap, pbMarkRead, pbGetIdSetMap, pbMarkIdsInField, type ReadScope } from './shared';
+import { pbCreate, pbUpdate, pbDelete, pbList, pbFindByField, pbUpsertByField, pbGetKV, pbGetKVStrict, pbSetKV, pbGetReadMap, pbMarkRead, pbGetIdSetMap, pbMarkIdsInField, viewsRowEmail, type ReadScope } from './shared';
 import { hrActions } from '../hrData';
 import { POLL_MS, POLL_OPTIONS } from './polling';
 import { getSessionEmail, getSessionRole } from '../session';
@@ -324,7 +324,7 @@ export const notificationActions = {
       target_role: typeof target === 'string' ? target : 'all', author: createdBy, author_role: '', pinned: important,
       timestamp: formatTimeNY(new Date()) + ' ' + formatDateNY(new Date()),
     }).then(created => { recordCommunication({ kind: 'announcement', refId: created.id, claimedSender: createdBy }); return created; }),
-  getAnnouncementReadMap: (scope: ReadScope = 'own'): Promise<AnnouncementReadMap> => pbGetIdSetMap('hr_announcement_reads', 'read_ids', scope),
+  getAnnouncementReadMap: (scope: ReadScope = 'own'): Promise<AnnouncementReadMap> => pbGetIdSetMap('hr_announcement_reads', 'read_ids', scope, true),
   isAnnouncementRead: (ann: Announcement, email: string, readMap: AnnouncementReadMap): boolean =>
     (readMap[ann.id] || []).map(e => e.toLowerCase()).includes(email.toLowerCase()),
   // Viewed: acknowledged, or (for an important one) shown in a feed. Only an acknowledgment stops the popup.
@@ -341,13 +341,18 @@ export const notificationActions = {
   markAnnouncementRead: async (announcementId: string, email: string): Promise<void> => {
     await pbMarkIdsInField('hr_announcement_reads', 'read_ids', [announcementId], email);
   },
-  // Called once the announcements a person can currently see have actually been rendered on screen: records them as viewed. An
-  // important one is recorded under its own "seen:" key, so merely being shown never counts as "Mark as Read". onArrival gets
-  // what this person had viewed BEFORE this write, so the page can keep highlighting what was unread on arrival.
+  // Called once the announcements a person can currently see have actually been rendered on screen: records them as viewed, in
+  // that person's own views row, so this never writes the row holding what they acknowledged. An important one is recorded
+  // under its own "seen:" key, so merely being shown never counts as "Mark as Read". onArrival gets what this person had
+  // viewed BEFORE this write, so the page can keep highlighting what was unread on arrival.
   markAnnouncementsSeen: async (announcements: Announcement[], email: string, onArrival?: (before: AnnouncementReadMap) => void): Promise<void> => {
     if (!email || announcements.length === 0) return;
-    const ids = announcements.map(ann => (ann.important ? seenKey(ann.id) : ann.id));
-    await pbMarkIdsInField('hr_announcement_reads', 'read_ids', ids, email, before => onArrival?.(Object.fromEntries(before.map(id => [id, [email]]))));
+    const me = email.toLowerCase();
+    const readMap = await pbGetIdSetMap('hr_announcement_reads', 'read_ids', { emails: [me] }, true);
+    const before = Object.keys(readMap);
+    onArrival?.(Object.fromEntries(before.map(id => [id, [email]])));
+    const ids = announcements.map(ann => (ann.important ? seenKey(ann.id) : ann.id)).filter(id => !before.includes(id));
+    await pbMarkIdsInField('hr_announcement_reads', 'read_ids', ids, viewsRowEmail(me));
   },
   // Both HR and Admin can post announcements (see admin/page.tsx and
   // hr/page.tsx's Post Announcement forms), and both already see the same
