@@ -2,6 +2,7 @@
 
 import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
+import { useAnyModalOpen } from '@/lib/modalStack';
 import { AssistantOrb } from './AssistantOrb';
 import { ChatPanel } from './ChatPanel';
 import { nudgePool, type Nudge } from './nudges';
@@ -29,6 +30,9 @@ export function FloatingAssistant({ role }: { role: 'hr' | 'admin' }) {
   const reduced = useReducedMotion();
   const buttonRef = useRef<HTMLButtonElement>(null);
   const onAssistantPage = pathname.endsWith('/assistant');
+  // An open ticket (it counts as a dialog, see TicketsView) reaches the corner the button floats in and would hide its
+  // Send button. Del is still in the sidebar and in the reply box's "Draft a reply".
+  const coversSend = useAnyModalOpen() && pathname.endsWith('/tickets');
   const [nudge, setNudge] = useState<Nudge | null>(null);
   const [nudgesOff, setNudgesOff] = useState(false);
   // Closing keeps the window mounted until its shrink-into-the-orb animation has played (see globals.css).
@@ -104,7 +108,7 @@ export function FloatingAssistant({ role }: { role: 'hr' | 'admin' }) {
           />
         </div>
       )}
-      {nudge && !open && !loading && !onAssistantPage && (
+      {nudge && !open && !loading && !onAssistantPage && !coversSend && (
         <div className={`fixed bottom-[7.5rem] right-24 z-[45] flex max-w-[15rem] items-center gap-1 rounded-2xl rounded-br-sm border border-orange-200 bg-white py-1 pl-3 pr-1 text-sm text-slate-800 shadow-lg max-md:hidden md:bottom-9 md:right-28`}>
           <button
             type="button"
@@ -132,7 +136,7 @@ export function FloatingAssistant({ role }: { role: 'hr' | 'admin' }) {
         className={`fixed bottom-[6.5rem] right-4 z-[45] flex h-16 w-16 items-center justify-center rounded-full transition-[transform,opacity] motion-reduce:transition-none md:bottom-6 md:right-6 ${
           // The orb flies into the window while it's open, and comes back as the window shrinks into it.
           open ? 'pointer-events-none scale-0 opacity-0 duration-200' : 'opacity-100 delay-150 duration-300 hover:scale-110'
-        } max-md:hidden`}
+        } max-md:hidden ${coversSend ? 'invisible' : ''}`}
       >
         <AssistantOrb size={64} />
       </button>
