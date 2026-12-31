@@ -302,7 +302,9 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
               // Ticket conversation panel is open — lock the scroll container
               // exactly like the chat screen so the OS keyboard does not try
               // to pan/resize this element (which pushed the fixed panel up).
-              ? 'overflow-hidden flex flex-col p-0'
+              // Only below lg, where the panel is that overlay: beside the list it
+              // is part of the page, which keeps its margins.
+              ? 'max-lg:overflow-hidden max-lg:flex max-lg:flex-col max-lg:p-0 lg:overflow-y-auto lg:px-8 lg:py-8 2xl:px-12'
               : isTicketsScreen
                 ? 'overflow-y-auto px-4 py-4 pb-2.5 md:px-6 lg:px-8 2xl:px-12 md:py-8'
                 : 'overflow-y-auto px-3 py-4 sm:px-4 md:px-6 lg:px-8 2xl:px-12 md:py-8 pb-28 md:pb-8'

@@ -50,7 +50,7 @@ export function TicketConversationPanel({ selectedTicket, keyboardHeight, onBack
           {/* On a phone or tablet: separate glass controls floating over the thread. */}
           <GlassHeader className="lg:hidden">
             <GlassBack label="Back to tickets" onClick={onBack} />
-            <button type="button" onClick={() => handleInspectApplicant(selectedTicket.employeeEmail)} aria-label={`${selectedTicket.title}, opened by ${nameFor(selectedTicket.employeeName)}`} className="glass pointer-events-auto flex h-[44px] min-w-0 flex-col justify-center rounded-full px-4 text-left active:scale-[0.98]">
+            <button type="button" data-ticket-focus onClick={() => handleInspectApplicant(selectedTicket.employeeEmail)} aria-label={`${selectedTicket.title}, opened by ${nameFor(selectedTicket.employeeName)}`} className="glass pointer-events-auto flex h-[44px] min-w-0 flex-col justify-center rounded-full px-4 text-left active:scale-[0.98]">
               <span className="max-w-full truncate text-sm font-bold leading-tight text-slate-900">{selectedTicket.title}</span>
               <span className="max-w-full truncate text-caption font-semibold leading-tight text-slate-600">
                 {isClosed ? 'Closed · ' : isEmp && isTicketLiveWithHR(selectedTicket.id) ? 'Live · ' : ''}{nameFor(selectedTicket.employeeName)}
@@ -92,7 +92,7 @@ export function TicketConversationPanel({ selectedTicket, keyboardHeight, onBack
               </div>
               <div className="text-caption text-slate-600 font-bold mt-0.5 flex items-center gap-1.5 min-w-0">
                 <span className="shrink-0 whitespace-nowrap">Opened by:</span>
-                <button onClick={() => handleInspectApplicant(selectedTicket.employeeEmail)} className="text-orange-700 hover:underline flex items-center gap-0.5 min-w-0">
+                <button data-ticket-focus onClick={() => handleInspectApplicant(selectedTicket.employeeEmail)} className="text-orange-700 hover:underline flex items-center gap-0.5 min-w-0">
                   <span className="truncate min-w-0">{nameFor(selectedTicket.employeeName)}</span>
                   <Eye className="h-3.5 w-3.5 shrink-0" />
                 </button>
