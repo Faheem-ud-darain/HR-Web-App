@@ -37,6 +37,7 @@ export const CalendarCheckIcon = named('calendar-check', Ph.CalendarCheckIcon);
 export const CalendarDotsIcon = named('calendar-dots', Ph.CalendarDotsIcon);
 export const CalendarXIcon = named('calendar-x', Ph.CalendarXIcon);
 export const CameraIcon = named('camera', Ph.CameraIcon);
+export const DotsThreeIcon = named('dots-three', Ph.DotsThreeIcon);
 export const CaretDownIcon = named('caret-down', Ph.CaretDownIcon);
 export const CaretLeftIcon = named('caret-left', Ph.CaretLeftIcon);
 export const CaretRightIcon = named('caret-right', Ph.CaretRightIcon);

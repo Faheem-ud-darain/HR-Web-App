@@ -8,7 +8,7 @@ import { ClipboardTextIcon as ClipboardList, PlusCircleIcon as PlusCircle, Video
 export function StaffDashboardHeader({ title, subtitle, extra, onMeet, onAnnounce, onTask }: { title: string; subtitle: string; extra?: React.ReactNode; onMeet: () => void; onAnnounce: () => void; onTask: () => void }) {
   return (
     <PageHeader
-      title={title}
+      title={<><span className="text-orange-600">{title.split(' ')[0]}</span> {title.split(' ').slice(1).join(' ')}</>}
       subtitle={subtitle}
       action={
         <div className="flex flex-wrap gap-2">

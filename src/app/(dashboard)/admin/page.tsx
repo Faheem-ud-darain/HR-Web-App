@@ -1,8 +1,7 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { StatCard } from '@/components/ui/StatCard';
-import { Card } from '@/components/ui/Card';
 import { SectionCard } from '@/components/ui/SectionCard';
 import { StaffDashboardHeader } from '@/components/dashboard/StaffDashboardHeader';
 import { OrgCalendar, TaskModal, MaintenanceNoticeManager, ScheduleMeetModal } from '@/components/ui/lazy';
@@ -19,7 +18,9 @@ import { netPay } from '@/lib/core/payrollView';
 import { ListSkeleton } from '@/components/ui/Skeleton';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Table, TableScroll, THead, TBody, Tr, Th, Td } from '@/components/ui/Table';
-import { StatCardSkeletonGrid, TableSkeletonRows } from '@/components/ui/Skeleton';
+import { TableSkeletonRows } from '@/components/ui/Skeleton';
+import { DashboardGrid } from '@/components/dashboard/DashboardGrid';
+import { OpenTicketsStat, TasksDueCard } from '@/components/dashboard/widgets';
 import { AnnouncementsSection } from '@/components/ui/AnnouncementsSection';
 import { useAttendanceSweep } from '@/hooks/useAttendanceSweep';
 
@@ -36,9 +37,6 @@ export default function AdminDashboard() {
   const [isAnnounceOpen, setIsAnnounceOpen] = useState(false);
 
   const [processingLeaveId, setProcessingLeaveId] = useState<string | null>(null);
-
-  useEffect(() => {
-  }, []);
 
   // The no-call-no-show / inactivity absence sweep (closes stuck shifts, then records new absences, which feed payroll deductions).
   useAttendanceSweep({ employees, timesheets, leaves, loading: isEmployeesLoading || isTimesheetsLoading || isLeavesLoading });
@@ -89,38 +87,14 @@ export default function AdminDashboard() {
         onMeet={() => setIsScheduleMeetOpen(true)} onAnnounce={() => setIsAnnounceOpen(true)} onTask={() => setIsTaskOpen(true)}
       />
 
-      {/* Stats — icon colors now semantically consistent: emerald=money,
-          indigo=people, amber=time-sensitive, rose=risk. The "Total
-          Employees" tile used to be an arbitrary Tailwind blue that matched
-          nothing else in the system; indigo is DESIGN.md's actual
-          documented secondary accent. */}
-      {(isEmployeesLoading || isLeavesLoading) ? (
-        <StatCardSkeletonGrid count={4} className="grid grid-cols-2 lg:grid-cols-4 gap-3 md:gap-4" />
-      ) : (
-      <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-3 md:gap-4">
-        <StatCard label="Monthly Payroll" value={payrollKnown ? formatMoney(totalPayrollUSD, 'USA') : '—'} size="md" sub={payrollKnown ? formatMoney(totalPayrollPKR, 'Pakistan') : (payrollFailed ? 'Could not load' : 'Loading…')} chip={{ icon: DollarSign, tone: 'emerald' }} />
-        <StatCard label="Total Employees" value={employees.length} size="xl" chip={{ icon: Users, tone: 'indigo' }} onClick={() => router.push('/hr/teams')} />
-        <StatCard label="Awaiting CEO Approval" value={hrApprovedLeaves.length} size="xl" chip={{ icon: Clock, tone: 'amber' }} onClick={() => router.push('/admin/leaves')} />
-        <AvgHoursWorkedCard employees={employees} timesheets={timesheets} viewerRole="admin" />
-      </div>
-      )}
-
-      {/* CEO Leave Approval Queue — moved up to directly follow the stats.
-          This is the one thing on this page that actually requires the
-          CEO/Admin to DO something; it used to be the last section on the
-          page, below two purely informational widgets (calendar,
-          announcements), which buries the actionable item under passive
-          content — the same "primary action demoted below status noise"
-          problem fixed on the Employee dashboard. */}
-      <div className="space-y-3">
-        <h2 className="text-sm md:text-base font-bold text-slate-900 flex items-center gap-2">
-          Pending CEO Approval
-          {hrApprovedLeaves.length > 0 && (
-            <span className="bg-amber-100 text-amber-800 font-bold text-caption px-2 py-0.5 rounded-full">{hrApprovedLeaves.length} pending</span>
-          )}
-        </h2>
-
-        <Card className="overflow-hidden p-0 border border-slate-200">
+      <DashboardGrid cards={[
+        { id: 'payroll', title: 'Monthly Payroll', sizes: ['s', 'm'], size: 's', tone: 'ink', content: <StatCard label="Monthly Payroll" value={payrollKnown ? formatMoney(totalPayrollUSD, 'USA') : '—'} size="md" sub={payrollKnown ? formatMoney(totalPayrollPKR, 'Pakistan') : (payrollFailed ? 'Could not load' : 'Loading…')} chip={{ icon: DollarSign, tone: 'emerald' }} /> },
+        { id: 'employees', title: 'Total Employees', sizes: ['s', 'm'], size: 's', content: <StatCard label="Total Employees" value={isEmployeesLoading ? '—' : employees.length} size="xl" chip={{ icon: Users, tone: 'indigo' }} onClick={() => router.push('/hr/teams')} /> },
+        { id: 'awaiting-ceo', title: 'Awaiting CEO Approval', sizes: ['s', 'm'], size: 's', tone: 'orange', content: <StatCard label="Awaiting CEO Approval" value={isLeavesLoading ? '—' : hrApprovedLeaves.length} size="xl" chip={{ icon: Clock, tone: 'amber' }} onClick={() => router.push('/admin/leaves')} /> },
+        { id: 'avg-hours', title: 'Average Hours Worked', sizes: ['s', 'm'], size: 's', content: <AvgHoursWorkedCard employees={employees} timesheets={timesheets} viewerRole="admin" /> },
+        // The one thing here that needs the CEO to act, so it sits right under the numbers.
+        { id: 'approvals', title: 'Pending CEO Approval', sizes: ['l', 'xl'], size: 'xl', content: (
+          <SectionCard title="Pending CEO Approval" count={hrApprovedLeaves.length}>
           {/* Desktop table */}
           <TableScroll hideOnMobile>
             <Table>
@@ -185,17 +159,18 @@ export default function AdminDashboard() {
               </div>
             )}
           </div>
-        </Card>
-      </div>
-
-      {/* Org Calendar */}
-      <SectionCard title="Organisation Calendar" subtitle="Leave schedules, task deadlines, and conflict indicators across all departments.">
-        <div className="p-4 md:p-6"><OrgCalendar leaves={leaves} tasks={tasks} employees={employees} /></div>
-      </SectionCard>
-
-      <AnnouncementsSection role="admin" isCreateOpen={isAnnounceOpen} onCreateClose={() => setIsAnnounceOpen(false)} />
-
-      <MaintenanceNoticeManager createdBy="CEO Admin" />
+          </SectionCard>
+        ) },
+        { id: 'calendar', title: 'Organisation Calendar', sizes: ['xl', 'xxl'], size: 'xxl', content: (
+          <SectionCard title="Organisation Calendar" subtitle="Leave schedules, task deadlines, and conflict indicators across all departments.">
+            <div className="p-4 md:p-6"><OrgCalendar leaves={leaves} tasks={tasks} employees={employees} /></div>
+          </SectionCard>
+        ) },
+        { id: 'announcements', title: 'Recent Announcements', sizes: ['l', 'xl'], size: 'l', keepMounted: true, content: <AnnouncementsSection role="admin" isCreateOpen={isAnnounceOpen} onCreateClose={() => setIsAnnounceOpen(false)} /> },
+        { id: 'tasks-due', title: 'Tasks Due', sizes: ['l', 'xl'], size: 'l', content: <TasksDueCard tasks={tasks} root="/admin" /> },
+        { id: 'maintenance', title: 'System Maintenance Notices', sizes: ['l', 'xl'], size: 'l', content: <MaintenanceNoticeManager createdBy="CEO Admin" /> },
+        { id: 'open-tickets', title: 'Open Tickets', sizes: ['s', 'm'], size: 's', off: true, content: <OpenTicketsStat root="/admin" /> },
+      ]} />
 
 
       {/* Task Modal */}

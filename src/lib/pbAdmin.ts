@@ -489,9 +489,20 @@ export async function adminGetExtras(profileId: string): Promise<PbJson> {
   const row = await adminFindByField('hr_profile_extras', 'profile_id', profileId);
   return row?.data || {};
 }
-export async function adminMergeExtras(profileId: string, patch: PbJson): Promise<void> {
+/** A patch that depends on what is stored is given as a function: it sees the very read that gets written back, which
+ *  leaves the least room for another save to slip between (PocketBase's API has no conditional update). */
+export async function adminMergeExtras(profileId: string, patch: PbJson | ((existing: PbJson) => PbJson)): Promise<void> {
   const existing = await adminGetExtras(profileId);
-  await adminUpsertByField('hr_profile_extras', 'profile_id', profileId, { ...existing, ...patch });
+  await adminUpsertByField('hr_profile_extras', 'profile_id', profileId, { ...existing, ...(typeof patch === 'function' ? patch(existing) : patch) });
+}
+// A dashboard arrangement is a record of its own: saving it can then never write back over the approval status or
+// anything else HR decides.
+const layoutKey = (profileId: string) => `dashboard_layout_${profileId}`;
+export async function adminGetDashboardLayout(profileId: string): Promise<PbJson> {
+  return (await adminGetKV(layoutKey(profileId)))?.value ?? null;
+}
+export async function adminSetDashboardLayout(profileId: string, layout: PbJson): Promise<void> {
+  await adminSetKV(layoutKey(profileId), layout);
 }
 /** `existing` saves a read when the caller has just loaded the documents (adminGetProfileDocs). */
 export async function adminMergeDocs(profileId: string, patch: PbJson, existing?: PbJson): Promise<void> {

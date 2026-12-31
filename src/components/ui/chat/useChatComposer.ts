@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { buildNotificationLink, displayName, hrActions, HR_ADMIN_LINE_TEAM_ID, type Profile, type Team, type TeamDocument } from '@/lib/hrData';
 import { MAX_ATTACHMENT_BYTES, normEmail } from './chatHelpers';
+import { remainingDraft, stillMentions } from '@/lib/core/draft';
 
 interface ComposerArgs {
   activeTeamId: string | null;
@@ -13,11 +14,12 @@ interface ComposerArgs {
   // People the @mention dropdown may offer (everyone in the channel except the viewer).
   mentionDropdownCandidates: Profile[];
   teamDocuments: TeamDocument[];
+  onSend: () => void;
 }
 
 // Everything behind the message box: the draft, a pending attachment, "@name" and "#document" autocomplete, the
 // emoji picker, the typing marker other people poll for, and sending (with mention and HR & Admin Line alerts).
-export function useChatComposer({ activeTeamId, activeTeam, currentUserEmail, currentUserRole, emailToProfile, mentionDropdownCandidates, teamDocuments }: ComposerArgs) {
+export function useChatComposer({ activeTeamId, activeTeam, currentUserEmail, currentUserRole, emailToProfile, mentionDropdownCandidates, teamDocuments, onSend }: ComposerArgs) {
   const [draft, setDraft] = useState('');
   const [pendingFile, setPendingFile] = useState<File | null>(null);
   const [sending, setSending] = useState(false);
@@ -26,10 +28,11 @@ export function useChatComposer({ activeTeamId, activeTeam, currentUserEmail, cu
   // the draft, so a picked suggestion replaces exactly that span.
   const [mention, setMention] = useState<{ query: string; start: number } | null>(null);
   // Profiles picked this compose session, so on send we know exactly who to notify (more reliable than re-parsing).
-  const [mentionedProfiles, setMentionedProfiles] = useState<Map<string, Profile>>(new Map());
+  const [mentionedProfiles, setMentionedProfiles] = useState<Map<string, { profile: Profile }>>(new Map());
   // "#" document tag: the same idea as a mention, for referencing a Team Document.
   const [docTag, setDocTag] = useState<{ query: string; start: number } | null>(null);
   const [draftIsAnnouncement, setDraftIsAnnouncement] = useState(false);
+  const announcementTouchedRef = useRef(false);
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
 
   const lastTypingTouchRef = useRef<number>(0);
@@ -64,6 +67,26 @@ export function useChatComposer({ activeTeamId, activeTeam, currentUserEmail, cu
   // Documents in this team whose title contains what is typed after "#".
   const docTagSuggestions = docTag ? teamDocuments.filter(d => d.title.toLowerCase().includes(docTag.query.toLowerCase())).slice(0, 6) : [];
 
+  // The mention or document list that belongs to the word at the cursor, if any.
+  const showSuggestions = (value: string, cursor: number) => {
+    const upToCursor = value.slice(0, cursor);
+    const atIndex = upToCursor.lastIndexOf('@');
+    const hashIndex = upToCursor.lastIndexOf('#');
+    // Whichever trigger sits closer to the cursor wins, so switching from a mention to a tag leaves no stale dropdown.
+    const triggerIndex = Math.max(atIndex, hashIndex);
+    if (triggerIndex === -1) { setMention(null); setDocTag(null); return; }
+    const between = upToCursor.slice(triggerIndex + 1, cursor);
+    // Whitespace after the trigger means a finished word, not an in-progress mention/tag.
+    if (/\s/.test(between)) { setMention(null); setDocTag(null); return; }
+    if (triggerIndex === atIndex) {
+      setMention({ query: between, start: atIndex });
+      setDocTag(null);
+    } else {
+      setDocTag({ query: between, start: hashIndex });
+      setMention(null);
+    }
+  };
+
   const handleDraftChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
     const value = e.target.value;
     const cursor = e.target.selectionStart ?? value.length;
@@ -84,22 +107,7 @@ export function useChatComposer({ activeTeamId, activeTeam, currentUserEmail, cu
       }
     }
 
-    const upToCursor = value.slice(0, cursor);
-    const atIndex = upToCursor.lastIndexOf('@');
-    const hashIndex = upToCursor.lastIndexOf('#');
-    // Whichever trigger sits closer to the cursor wins, so switching from a mention to a tag leaves no stale dropdown.
-    const triggerIndex = Math.max(atIndex, hashIndex);
-    if (triggerIndex === -1) { setMention(null); setDocTag(null); return; }
-    const between = upToCursor.slice(triggerIndex + 1, cursor);
-    // Whitespace after the trigger means a finished word, not an in-progress mention/tag.
-    if (/\s/.test(between)) { setMention(null); setDocTag(null); return; }
-    if (triggerIndex === atIndex) {
-      setMention({ query: between, start: atIndex });
-      setDocTag(null);
-    } else {
-      setDocTag({ query: between, start: hashIndex });
-      setMention(null);
-    }
+    showSuggestions(value, cursor);
   };
 
   // Put the cursor right after inserted text so the person can keep typing without clicking back in.
@@ -123,7 +131,8 @@ export function useChatComposer({ activeTeamId, activeTeam, currentUserEmail, cu
   const pickMention = (profile: Profile) => {
     if (!mention) return;
     replaceTrigger(mention.start, `@${displayName(profile, currentUserRole)} `);
-    setMentionedProfiles(prev => new Map(prev).set(profile.email.toLowerCase(), profile));
+    // A new entry each time: picking someone again while a message is sending must survive that send.
+    setMentionedProfiles(prev => new Map(prev).set(profile.email.toLowerCase(), { profile }));
     setMention(null);
   };
 
@@ -142,6 +151,11 @@ export function useChatComposer({ activeTeamId, activeTeam, currentUserEmail, cu
     refocusAfter(before.length + emoji.length);
   };
 
+  const chooseAnnouncement = (value: React.SetStateAction<boolean>) => {
+    announcementTouchedRef.current = true;
+    setDraftIsAnnouncement(value);
+  };
+
   const handleSend = async () => {
     if (!activeTeamId || sending) return;
     if (!draft.trim() && !pendingFile) return;
@@ -149,17 +163,26 @@ export function useChatComposer({ activeTeamId, activeTeam, currentUserEmail, cu
     const teamId = activeTeamId; // narrowed copy for the async closure below
     const senderProfile = emailToProfile.get(normEmail(currentUserEmail));
     const teamLabel = activeTeam?.name || 'Team Chat';
-    const toNotify = [...mentionedProfiles.values()];
+    const captured = [...mentionedProfiles.values()];
+    const toNotify = captured.map(m => m.profile);
     setSending(true);
     setSendError('');
+    onSend();
+    const sentText = draft;
+    const sentFile = pendingFile;
+    announcementTouchedRef.current = false;
     try {
       await hrActions.sendMessage(activeTeamId, currentUserEmail, senderProfile?.fullName || currentUserEmail, draft, pendingFile || undefined, draftIsAnnouncement);
-      setDraft('');
-      setPendingFile(null);
-      setMentionedProfiles(new Map());
-      setMention(null);
-      setDocTag(null);
-      setDraftIsAnnouncement(false);
+      // The box stays usable while sending, so keep anything typed or attached since.
+      setDraft(current => remainingDraft(current, sentText));
+      setPendingFile(current => (current === sentFile ? null : current));
+      const left = remainingDraft(textareaRef.current?.value ?? '', sentText);
+      // Forget those notified now, unless their mention is still in the box (the sent text was edited meanwhile).
+      setMentionedProfiles(current => new Map([...current].filter(([, m]) => !captured.includes(m) || stillMentions(left, displayName(m.profile, currentUserRole)))));
+      // Offsets moved when the sent text was taken off, so the lists are worked out again from what is left.
+      showSuggestions(left, left.length);
+      // A choice made while this was sending belongs to the next message.
+      if (!announcementTouchedRef.current) setDraftIsAnnouncement(false);
       if (fileInputRef.current) fileInputRef.current.value = '';
       lastTypingTouchRef.current = 0;
       hrActions.clearTypingState('chat', activeTeamId, currentUserEmail).catch(() => {});
@@ -195,7 +218,7 @@ export function useChatComposer({ activeTeamId, activeTeam, currentUserEmail, cu
 
   return {
     draft, setDraft, pendingFile, setPendingFile, sending, sendError, mention, setMention, docTag, setDocTag,
-    draftIsAnnouncement, setDraftIsAnnouncement, showEmojiPicker, setShowEmojiPicker,
+    draftIsAnnouncement, setDraftIsAnnouncement: chooseAnnouncement, showEmojiPicker, setShowEmojiPicker,
     fileInputRef, textareaRef, emojiWrapperRef,
     mentionSuggestions, docTagSuggestions,
     handleFilePick, handleDraftChange, pickMention, pickDocTag, insertEmoji, handleSend,

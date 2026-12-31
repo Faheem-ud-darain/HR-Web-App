@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { cleanChangeRequests } from '@/lib/core/onboarding';
 import { requireSession, hashPassword, isBcryptHash } from '@/lib/serverAuth';
 import {
   adminUpdateProfile,
@@ -132,6 +133,8 @@ export async function POST(request: Request) {
       }
       const hashed = await hashPassword(newPassword);
       await adminUpdateProfile(profileId, { password: hashed });
+      // No longer a password the person chose, so they are asked to change it at their next sign-in.
+      await adminMergeExtras(profileId, { mustChangePassword: true });
     }
 
     if (Object.keys(overlay).length > 0) {
@@ -178,16 +181,20 @@ export async function PUT(request: Request) {
 
   try {
     if (action === 'approveOnboarding') {
-      await adminMergeExtras(profileId, {
+      // `false` is only ever written when the person changes their own password, so someone approved again after
+      // HR asked for changes is not made to change it a second time.
+      await adminMergeExtras(profileId, (existing: { mustChangePassword?: boolean | null }) => ({
         approvalStatus: 'approved',
+        approvalChanges: [],
         approvalReviewedBy: session!.email,
         approvalReviewedAt: new Date().toISOString(),
         // Plan 013 step 2: approval is the point where the employee is
         // expected to stop using the HR-issued temp password — force a
         // change on their next login rather than leaving it open-ended.
-        // Cleared by /api/profile/me's change-password path once they do.
-        mustChangePassword: true,
-      });
+        // Cleared by /api/profile/me's change-password path once they do. Left out, not written as
+        // false, when already done: a password reset just saved must keep its `true`.
+        ...(existing.mustChangePassword === false ? {} : { mustChangePassword: true }),
+      }));
       return NextResponse.json({ ok: true });
     }
 
@@ -197,6 +204,7 @@ export async function PUT(request: Request) {
         approvalReviewedBy: session!.email,
         approvalReviewedAt: new Date().toISOString(),
         approvalRejectionReason: body.rejectionReason || '',
+        approvalChanges: cleanChangeRequests(body.changes),
       });
       return NextResponse.json({ ok: true });
     }

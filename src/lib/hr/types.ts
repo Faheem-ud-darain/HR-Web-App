@@ -3,6 +3,8 @@
 // Extracted from the former hrData.ts monolith (plan 014) — pure type
 // declarations only, no runtime behavior. See plans/014-split-hrdata-monolith.md.
 
+import type { ChangeRequest } from '../core/onboarding';
+
 export interface Profile {
   id: string;
   fullName: string;
@@ -94,6 +96,8 @@ export interface Profile {
   approvalReviewedBy?: string;
   approvalReviewedAt?: string;
   approvalRejectionReason?: string;
+  /** The parts HR asked to have sent again, each with why. Empty once the employee resubmits or is approved. */
+  approvalChanges?: ChangeRequest[];
   // Plan 013 step 2: set true by HR/Admin's approveOnboarding action (see
   // admin/profile/route.ts) the moment an account is approved — forces the
   // employee to set their own password (replacing the HR-issued temp one)
@@ -512,6 +516,11 @@ export interface ProfileSelf {
   passportFileName: string;
   /** How much of the shared documents budget is used (see DOCS_BUDGET_BYTES). */
   docsBytes?: number;
+  /** The same, split by document. */
+  docSizes?: { cv: number; identity: number; passport: number };
+  /** How they arranged their dashboard (read with cleanLayout). */
+  dashboardLayoutUnknown?: boolean;
+  dashboardLayout?: unknown;
 }
 
 

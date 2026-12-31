@@ -1,5 +1,6 @@
 'use client';
 
+import { OPEN_SEARCH_EVENT } from '@/lib/openGlobalSearch';
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
@@ -54,6 +55,12 @@ export function useGlobalSearch({ role, email, profiles, me, displayName }: { ro
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
+  }, []);
+
+  useEffect(() => {
+    const onOpen = () => { setActive(true); setOpen(true); };
+    window.addEventListener(OPEN_SEARCH_EVENT, onOpen);
+    return () => window.removeEventListener(OPEN_SEARCH_EVENT, onOpen);
   }, []);
 
   return {

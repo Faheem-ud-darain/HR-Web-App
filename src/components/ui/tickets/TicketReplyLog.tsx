@@ -34,14 +34,14 @@ export function TicketReplyLog({ currentEmail, selectedTicket, userProfile, prof
   );
 
   return (
-    <div ref={scrollRef} role="log" aria-live="polite" aria-relevant="additions" aria-label="Ticket replies" className="flex-1 min-h-0 p-5 space-y-4 overflow-y-auto bg-slate-50/30">
+    <div ref={scrollRef} role="log" aria-live="polite" aria-relevant="additions" aria-label="Ticket replies" className="flex-1 min-h-0 p-5 space-y-4 overflow-y-auto bg-slate-50/30 max-lg:px-3.5 max-lg:pt-[calc(var(--float-top,0px)+0.5rem)] max-lg:pb-[calc(var(--float-bottom,0px)+0.5rem)]">
       {/* The ticket's own description is the first message, from its author. */}
       {(() => {
         const own = isTicketAuthor(selectedTicket, viewer);
         return (
           <MessageRow own={own} name={selectedTicket.employeeName} picture={profileFor(selectedTicket.employeeName)?.profilePicture}>
             {meta(`${nameFor(selectedTicket.employeeName)} (Author)`, formatTicketDate(selectedTicket.createdAt))}
-            <MessageBubble own={own} tone={own ? 'own' : 'other'}><p className="whitespace-pre-wrap break-words">{selectedTicket.description}</p></MessageBubble>
+            <MessageBubble own={own} tone={own ? 'own' : 'other'}><p className="whitespace-pre-wrap wrap-anywhere">{selectedTicket.description}</p></MessageBubble>
           </MessageRow>
         );
       })()}
@@ -68,7 +68,7 @@ export function TicketReplyLog({ currentEmail, selectedTicket, userProfile, prof
           <MessageRow key={rep.id} own={own} name={rep.senderName} picture={profileFor(rep.senderName)?.profilePicture}>
             {meta(`${nameFor(rep.senderName)} (${rep.senderRole.toUpperCase()})${tone === 'hr-reply' ? ' ★' : ''}`, formatTicketDate(rep.timestamp))}
             <MessageBubble own={own} tone={tone}>
-              {rep.message && <p className="whitespace-pre-wrap break-words">{rep.message}</p>}
+              {rep.message && <p className="whitespace-pre-wrap wrap-anywhere">{rep.message}</p>}
               {rep.attachmentUrl && (
                 <MessageAttachment url={rep.attachmentUrl} name={rep.attachmentName} size={rep.attachmentSize} spaced={!!rep.message} linkClass={own ? 'text-white/90' : 'text-amber-700'} onOpenImage={onOpenImage} download plainImage />
               )}

@@ -7,6 +7,7 @@ import { Badge, type BadgeVariant } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Tabs } from '@/components/ui/Tabs';
 import { PageHeader } from '@/components/ui/PageHeader';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { getAuthToken } from '@/lib/session';
 import { API_BASE } from '@/lib/apiBase';
@@ -93,6 +94,7 @@ export function ProblemReportsView() {
   const [filter, setFilter] = useState<'open' | 'resolved'>('open');
   const [openKey, setOpenKey] = useState<string | null>(null);
   const [actionError, setActionError] = useState('');
+  const [deleting, setDeleting] = useState<IssueGroup | null>(null);
   const groups = useMemo(() => groupReports(data || [], BUILD_ID), [data]);
   const shown = groups.filter(g => (filter === 'open' ? g.status !== 'resolved' : g.status === 'resolved'));
 
@@ -132,7 +134,7 @@ export function ProblemReportsView() {
                 <div className="flex flex-wrap gap-2">
                   {g.status !== 'resolved' && <Button size="xs" variant="success" onClick={() => void act(g, 'PATCH', 'resolved')}>Mark resolved</Button>}
                   {g.status === 'new' && <Button size="xs" variant="outline" onClick={() => void act(g, 'PATCH', 'seen')}>Mark seen</Button>}
-                  {g.status === 'resolved' && <Button size="xs" variant="danger" onClick={() => void act(g, 'DELETE')}>Delete reports</Button>}
+                  {g.status === 'resolved' && <Button size="xs" variant="danger" onClick={() => setDeleting(g)}>Delete reports</Button>}
                 </div>
                 {g.reports.slice(0, 5).map(r => <Detail key={r.id} report={r} />)}
                 {g.reports.length > 5 && <p className="text-caption text-slate-500">Showing the 5 newest of {g.reports.length}.</p>}
@@ -141,6 +143,14 @@ export function ProblemReportsView() {
           </CardContent>
         </Card>
       ))}
+      <ConfirmDialog
+        isOpen={!!deleting}
+        onClose={() => setDeleting(null)}
+        onConfirm={() => { if (deleting) void act(deleting, 'DELETE'); setDeleting(null); }}
+        title="Delete reports"
+        message={deleting ? `Delete ${deleting.count === 1 ? 'this report' : `all ${deleting.count} reports in this row`}? This cannot be undone.` : ''}
+        confirmLabel="Delete"
+      />
     </div>
   );
 }

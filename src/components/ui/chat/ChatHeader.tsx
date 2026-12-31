@@ -35,12 +35,12 @@ export function ChatHeader(p: ChatHeaderProps) {
     { value: 'chat', label: 'Chat', icon: <MessageCircle className="h-3.5 w-3.5" /> },
     { value: 'documents', label: `Documents${p.documentCount > 0 ? ` (${p.documentCount})` : ''}`, icon: <FolderOpen className="h-3.5 w-3.5" /> },
   ];
-  const chip = 'h-7 shrink-0 md:h-auto';
+  const chip = 'shrink-0';
 
   return (
-    <div className="px-3 py-2 md:px-5 md:py-3.5 border-b border-slate-200 bg-slate-50/60 flex items-center justify-between shrink-0 gap-2">
+    <div className="px-5 py-3.5 border-b border-slate-200 bg-slate-50/60 flex items-center justify-between shrink-0 gap-2 max-md:hidden">
       <div className="flex items-center gap-1.5 min-w-0 overflow-x-auto scrollbar-hide">
-        <h2 className="font-bold text-slate-900 text-sm truncate shrink-0 max-md:sr-only">{p.teamName}</h2>
+        <h2 className="font-bold text-slate-900 text-sm truncate shrink-0">{p.teamName}</h2>
         {p.oversight && <span className="text-caption font-bold text-slate-500 uppercase tracking-wider mr-1 hidden sm:inline shrink-0">Viewing every channel</span>}
         <Tabs variant="segmented" compact value={p.panel} onChange={p.onPanel} items={panels} aria-label="Channel view" className="mr-1 shrink-0" />
         {p.panel === 'chat' && p.announcementCount > 0 && (

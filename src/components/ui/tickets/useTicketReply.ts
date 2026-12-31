@@ -4,6 +4,7 @@ import React, { useRef, useState } from 'react';
 import { hrActions, isTechnicalSupportMember, type Profile, type Ticket } from '@/lib/hrData';
 import { fileToStoredData } from '@/lib/imageCompressor';
 import type { TicketRole } from './ticketHelpers';
+import { remainingDraft } from '@/lib/core/draft';
 
 interface ReplyArgs {
   selectedTicket: Ticket | null;
@@ -44,6 +45,7 @@ export function useTicketReply({ selectedTicket, role, currentEmail, userProfile
     }
 
     setSendingReply(true);
+    let sending = false; // which half failed: preparing the file, or saving the reply
     try {
       let attachmentFields: { attachmentName?: string; attachmentUrl?: string; attachmentSize?: number } = {};
       if (replyFile) {
@@ -52,7 +54,10 @@ export function useTicketReply({ selectedTicket, role, currentEmail, userProfile
         attachmentFields = { attachmentName: replyFile.name, attachmentUrl: data, attachmentSize: replyFile.size };
       }
 
-      await hrActions.addTicketReply(selectedTicket, {
+      sending = true;
+      const sentText = replyMsg;
+      const sentFile = replyFile;
+      const { notified } = await hrActions.addTicketReply(selectedTicket, {
         senderName,
         senderRole: role,
         senderEmail: currentEmail,
@@ -61,14 +66,17 @@ export function useTicketReply({ selectedTicket, role, currentEmail, userProfile
       });
 
       onSent();
-      setReplyMsg('');
-      setReplyFile(null);
+      if (!notified) setReplyFileError('Your reply was sent, but the other side could not be notified. Do not send it again; tell them directly if it is urgent.');
+      // The box stays usable while sending, so keep anything typed or attached since.
+      setReplyMsg(current => remainingDraft(current, sentText));
+      setReplyFile(current => (current === sentFile ? null : current));
       lastTypingTouchRef.current = 0;
       hrActions.clearTypingState('ticket', selectedTicket.id, currentEmail).catch(() => {});
     } catch (err) {
       // fileToStoredData can throw (compressImageToWebP rejects rather than storing an unusable file).
       console.error('[Tickets] Failed to send reply:', err);
-      setReplyFileError(err instanceof Error ? err.message : 'Failed to attach this file. Please try again.');
+      if (sending) setReplyFileError('Your reply may not have been sent. Check your connection, and look in the conversation before sending it again. Your text is still here.');
+      else setReplyFileError(err instanceof Error ? err.message : 'Failed to attach this file. Please try again.');
     } finally {
       setSendingReply(false);
     }

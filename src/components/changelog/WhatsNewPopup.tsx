@@ -6,7 +6,7 @@ import { ArrowRightIcon as ArrowRight } from '@/components/ui/icons';
 import { Button } from '@/components/ui/Button';
 import { PopupCard } from '@/components/ui/PopupCard';
 import { ChangelogCard } from '@/components/changelog/ChangelogCard';
-import { CHANGELOG, LATEST_CHANGELOG_ID } from '@/lib/changelogEntries';
+import { POPUP_CHANGELOG, LATEST_CHANGELOG_ID } from '@/lib/changelogEntries';
 import { unseenEntries, type ChangelogEntry } from '@/lib/core/changelog';
 import { useAnyModalOpen } from '@/lib/modalStack';
 import { READ_MORE } from '@/components/changelog/ChangelogCard';
@@ -27,7 +27,7 @@ export function WhatsNewPopup({ email }: { email: string | null }) {
 
   useEffect(() => {
     if (!email || open || anyModalOpen) return;
-    const unseen = unseenEntries(CHANGELOG, readSeen(email));
+    const unseen = unseenEntries(POPUP_CHANGELOG, readSeen(email));
     if (unseen.length === 0) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- reads the saved "seen" marker, which only the browser has
     setEntries(unseen); setIndex(0); setOpen(true);

@@ -3,13 +3,79 @@ import type { ChangelogEntry, ChangelogUpdate } from '@/lib/core/changelog';
 // What's new in the app, written for employees, newest update first. Add an update at the TOP with each release worth telling
 // people about: its entries show once as a popup the next time each employee opens the app, and stay on the changelog page
 // (Profile -> What's New). Keep them to things people can see and use. Never write about pay, payroll rules, security or other
-// behind-the-scenes changes: the page is open to anyone with the link.
+// behind-the-scenes changes: the page is open to anyone with the link. Mark an update `read` to retire it from the popup.
 export const CHANGELOG_UPDATES: ChangelogUpdate[] = [
+  {
+    id: 'update-4',
+    name: 'Update 4',
+    tagline: 'Your way',
+    when: 'December 30, 2026',
+    entries: [
+      {
+        id: 'your-dashboard',
+        title: 'Arrange your own dashboard',
+        summary: 'Choose which cards you see, how big they are and where they sit. Your layout follows your account.',
+        preview: 'arrange',
+        details: [
+          'Choose Customise at the top of your dashboard.',
+          'Move cards with the arrows or by dragging, and pick one of the sizes each card comes in.',
+          'Remove the cards you do not need, and bring them back with Add card.',
+          'Save keeps your layout and Cancel puts it back as it was. Reset returns to the standard one.',
+        ],
+      },
+      {
+        id: 'phone-menu',
+        title: 'A new menu on your phone',
+        summary: 'The menu now opens from the left, with your most used pages in large rows and a bar for quick actions.',
+        preview: 'menu',
+        details: [
+          'Open it with the button at the top left of your screen.',
+          'Your most used pages come first, the rest in a simple list below.',
+          'The bar at the bottom has New task or New ticket, search and your profile.',
+        ],
+      },
+      {
+        id: 'phone-chat',
+        title: 'Chats and tickets, smoother on phones',
+        summary: 'More room for your messages, a new header and message box, and replies that are harder to lose.',
+        preview: 'chat',
+        details: [
+          'The header buttons and message box float, with your messages scrolling underneath.',
+          'Tap the conversation name to search for and switch to another one.',
+          'You can hide the Draft a reply with Del block, and it stays hidden.',
+          'Long links wrap inside the message, and a reply that fails to send tells you so and keeps your text.',
+        ],
+      },
+      {
+        id: 'back-button',
+        title: 'Back closes what is open first',
+        summary: 'On your phone, Back now closes the menu, popup or ticket you are in before it leaves the page.',
+        preview: 'back',
+        details: [
+          'Works with the Back button and the swipe back gesture.',
+          'Popups on top close one at a time.',
+          'Buttons are also larger and easier to tap.',
+        ],
+      },
+      {
+        id: 'send-again',
+        title: 'Send back only what needs fixing',
+        summary: 'If HR asks for a change to your onboarding details, you now see why and redo only those items.',
+        preview: 'resubmit',
+        details: [
+          'A waiting screen shows while HR or Admin reviews your documents.',
+          'Anything that needs changing is listed with the reason.',
+          'Upload or re-enter just those items; the rest stays as it is.',
+        ],
+      },
+    ],
+  },
   {
     id: 'update-3',
     name: 'Update 3',
     tagline: 'Leaves and phones',
     when: 'October 30, 2026',
+    read: true,
     entries: [
       {
         id: 'phone-ready',
@@ -64,6 +130,7 @@ export const CHANGELOG_UPDATES: ChangelogUpdate[] = [
     name: 'Update 2',
     tagline: 'A new look',
     when: 'October 29, 2026',
+    read: true,
     entries: [
       {
         id: 'new-look',
@@ -138,6 +205,9 @@ export const CHANGELOG_UPDATES: ChangelogUpdate[] = [
 ];
 
 export const CHANGELOG: ChangelogEntry[] = CHANGELOG_UPDATES.flatMap(u => u.entries);
+
+/** What the popup offers: the entries of updates not yet retired. */
+export const POPUP_CHANGELOG: ChangelogEntry[] = CHANGELOG_UPDATES.filter(u => !u.read).flatMap(u => u.entries);
 
 /** The newest entry's id: what a person has "seen up to" once they close the popup. */
 export const LATEST_CHANGELOG_ID = CHANGELOG[0].id;

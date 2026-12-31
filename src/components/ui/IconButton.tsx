@@ -25,7 +25,7 @@ const TONES = {
   warning: 'bg-amber-500 hover:bg-amber-600 text-white',
 };
 // composer = the message box's round buttons: 40px to tap on a phone, 36px with a mouse.
-const SIZES = { md: 'h-10 w-10', sm: 'h-8 w-8', composer: 'h-10 w-10 md:h-9 md:w-9' };
+const SIZES = { md: 'h-10 w-10 tap-44', sm: 'h-8 w-8 tap-area', composer: 'h-10 w-10 md:h-9 md:w-9 tap-44' };
 
 // The round icon-only button used in the top bar: 40px to tap, one hover look, always named.
 export function IconButton({ label, badge = 0, dot = false, size = 'md', tone = 'plain', loading = false, className = '', children, ...props }: IconButtonProps) {

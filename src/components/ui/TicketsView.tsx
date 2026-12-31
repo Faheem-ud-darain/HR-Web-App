@@ -1,13 +1,14 @@
 'use client';
 
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { useNewRequest } from '@/lib/newItem';
+import React, { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { useProfiles, useTickets, hrActions, Ticket, Profile, displayName, isTechnicalSupportMember } from '@/lib/hrData';
 import { getSessionEmail } from '@/lib/session';
 import { useStickToBottom } from '@/lib/useStickToBottom';
 import { PlusIcon as Plus } from '@/components/ui/icons';
 import { ImageLightbox } from '@/components/ui/ImageLightbox';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
-import { pushModal, popModal } from '@/lib/modalStack';
+import { pushModal, popModal, getModalCount } from '@/lib/modalStack';
 import { useNativeKeyboard } from '@/hooks/useNativeKeyboard';
 import { Button } from '@/components/ui/Button';
 import { useSessionEmail } from '@/lib/useSession';
@@ -40,6 +41,8 @@ export function TicketsView({ role }: TicketsViewProps) {
 
   // Dialogs and the full-size image viewer
   const [isNewOpen, setIsNewOpen] = useState(false);
+  const openNewTicket = useCallback(() => { if (role === 'employee') setIsNewOpen(true); }, [role]);
+  useNewRequest('ticket', openNewTicket);
   const [inspectEmployee, setInspectEmployee] = useState<Profile | null>(null);
   const [lightbox, setLightbox] = useState<{ src: string; name?: string } | null>(null);
   // "Forward to HR & Admin" is hr/admin only, gated by `role` directly rather than `isPrivileged` (which also
@@ -55,6 +58,19 @@ export function TicketsView({ role }: TicketsViewProps) {
       pushModal();
       return () => popModal();
     }
+  }, [hasSelectedTicket]);
+
+  // Escape returns from the ticket to the list; Back arrives as the same key (see lib/backGuard).
+  useEffect(() => {
+    if (!hasSelectedTicket) return;
+    const onKey = (e: KeyboardEvent) => {
+      // More than one open means a dialog or photo viewer is above the ticket, and Escape belongs to that. The same
+      // for the assistant's window, which floats above without counting as a dialog of ours.
+      if (e.key === 'Escape' && getModalCount() === 1 && !document.querySelector('[role="dialog"]:not([aria-modal="true"]):not([inert])')) setSelectedTicket(null);
+    };
+    // Capture phase: count the open dialogs before any of them reacts to this key press.
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
   }, [hasSelectedTicket]);
 
   const isTechnicalTeam = isTechnicalSupportMember(userProfile?.teams);
@@ -239,7 +255,7 @@ export function TicketsView({ role }: TicketsViewProps) {
         <TicketConversationPanel
           selectedTicket={selectedTicket}
           keyboardHeight={keyboardHeight}
-          setSelectedTicket={setSelectedTicket}
+          onBack={() => setSelectedTicket(null)}
           isEmp={isEmp}
           isTicketLiveWithHR={isTicketLiveWithHR}
           isPrivileged={isPrivileged}

@@ -9,7 +9,7 @@ import { useQuery } from '@tanstack/react-query';
 import { pb } from '../pocketbase';
 import type { Ticket, TicketPresence, TicketSeenState, TypingState, TicketReply } from './types';
 import {
-  pbList, pbCreate, pbUpdate, pbDelete, pbUpsertByField, pbFindByField, pbDeleteByField,
+  pbList, pbListStrict, pbCreate, pbUpdate, pbDelete, pbUpsertByField, pbFindByField, pbDeleteByField,
 } from './shared';
 import { hrActions, buildNotificationLink, isTechnicalSupportMember, useProfiles } from '../hrData';
 import { getSessionEmail, getSessionRole } from '../session';
@@ -65,8 +65,9 @@ export const TYPING_STALE_MS = 5 * 1000;
 // Technical Support membership lives in a JSON `teams` column, so it can't be
 // filtered server-side — but only `email` + `teams` are needed, not every
 // profile column (bank details, documents, etc.).
-async function getTechnicalSupportEmails(): Promise<string[]> {
-  const profiles = await pbList('hr_profiles', { fields: 'email,teams' });
+// `list` is pbListStrict where the caller has to know that the lookup failed, rather than find nobody to tell.
+async function getTechnicalSupportEmails(list = pbList): Promise<string[]> {
+  const profiles = await list('hr_profiles', { fields: 'email,teams' });
   return profiles
     .filter((p: PbRow) => isTechnicalSupportMember(p.teams))
     .map((p: PbRow) => p.email)
@@ -136,7 +137,7 @@ function toTicket(t: PbRow): Ticket {
 // plus (for Technical Support team members) the technical department's queue —
 // asked of the server directly instead of downloading the latest tickets of
 // the whole company and hiding the rest client-side.
-export function useTickets(limit: number = 50, status?: 'open' | 'closed', options: { enabled?: boolean } = {}) {
+export function useTickets(limit: number = 50, status?: 'open' | 'closed', options: { enabled?: boolean; strict?: boolean } = {}) {
   const email = (getSessionEmail() || '').toLowerCase();
   const role = getSessionRole() || '';
   const staff = isStaffRole(role);
@@ -144,12 +145,14 @@ export function useTickets(limit: number = 50, status?: 'open' | 'closed', optio
   const technical = !staff && isTechnicalSupportMember(roster?.find(p => p.email?.toLowerCase() === email)?.teams);
   const viewer = { role, email, technical };
   return useQuery({
-    queryKey: ['hr_tickets', limit, status || 'all', staff ? 'staff' : email, technical],
+    queryKey: ['hr_tickets', limit, status || 'all', staff ? role : email, technical, !!options.strict],
     enabled: (staff || !!email) && (options.enabled ?? true),
     queryFn: async () => {
       try {
         const parts: string[] = [];
         if (status) parts.push(pbFilter('status = {:status}', { status }));
+        // HR does not see the technical queue: leave it out before the limit, or it takes places and inflates counts.
+        if (role === 'hr') parts.push('department != "technical"');
         const query = ticketQuery(viewer);
         if (query) {
           parts.push(query.includeTechnical
@@ -161,6 +164,8 @@ export function useTickets(limit: number = 50, status?: 'open' | 'closed', optio
         return fetchesEveryTicket(viewer) ? tickets : tickets.filter(t => canSeeTicket(viewer, t));
       } catch (err) {
         console.error('[hrData] getList error in hr_tickets:', err);
+        // Lists show what they can; a count must be able to say it does not know.
+        if (options.strict) throw err;
         return [];
       }
     },
@@ -209,7 +214,7 @@ export const ticketActions = {
     void touchActivity(ticketEventScopes({ employeeEmail: ticket.employeeEmail, department: ticket.department }), ticket.employeeEmail);
     return toTicket(created);
   },
-  addTicketReply: async (ticket: Ticket, reply: Omit<TicketReply, 'id' | 'timestamp'>): Promise<void> => {
+  addTicketReply: async (ticket: Ticket, reply: Omit<TicketReply, 'id' | 'timestamp'>): Promise<{ notified: boolean }> => {
     const newReply: TicketReply = { ...reply, id: `rep_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`, timestamp: new Date().toISOString() };
     // Append to the replies as stored NOW (not the possibly stale copy this screen loaded), and start
     // over from the newer version if the ticket changed in between, so concurrent replies are not lost.
@@ -224,22 +229,29 @@ export const ticketActions = {
     recordCommunication({ kind: 'ticket_reply', refId: ticket.id, messageId: newReply.id, claimedSender: reply.senderEmail });
     // Newest event for this ticket's scopes: the owner's own dot, the staff dot, the tech queue.
     void touchActivity(ticketEventScopes(ticket), reply.senderEmail || '');
-    if (reply.senderRole === 'hr' || reply.senderRole === 'admin' || (ticket.department === 'technical' && reply.senderRole !== 'employee')) {
-      const senderLabel = ticket.department === 'technical' ? 'Technical Support' : (reply.senderRole === 'hr' ? 'HR' : 'Admin');
-      await hrActions.addNotification(ticket.employeeEmail, 'employee', `Support response received from ${senderLabel} regarding ticket "${ticket.title}".`, 'ticket', ticket.title, undefined, buildNotificationLink('employee', 'ticket', ticket.id));
-    } else {
-      if (ticket.department === 'hr') {
-        await hrActions.addNotification('all', 'hr', `New support message from ${ticket.employeeName} on ticket "${ticket.title}".`, 'ticket', ticket.title, ticket.employeeEmail, buildNotificationLink('hr', 'ticket', ticket.id));
-      } else if (ticket.department === 'technical') {
-        const techEmails = await getTechnicalSupportEmails();
-        for (const email of techEmails) {
-          await hrActions.addNotification(email, 'employee', `New support message from ${ticket.employeeName} on technical ticket "${ticket.title}".`, 'ticket', ticket.title, ticket.employeeEmail, buildNotificationLink('employee', 'ticket', ticket.id));
+    // The reply is saved by now. A notification that fails must not report it as unsent: sending again would post it twice.
+    try {
+      if (reply.senderRole === 'hr' || reply.senderRole === 'admin' || (ticket.department === 'technical' && reply.senderRole !== 'employee')) {
+        const senderLabel = ticket.department === 'technical' ? 'Technical Support' : (reply.senderRole === 'hr' ? 'HR' : 'Admin');
+        await hrActions.addNotification(ticket.employeeEmail, 'employee', `Support response received from ${senderLabel} regarding ticket "${ticket.title}".`, 'ticket', ticket.title, undefined, buildNotificationLink('employee', 'ticket', ticket.id));
+      } else {
+        if (ticket.department === 'hr') {
+          await hrActions.addNotification('all', 'hr', `New support message from ${ticket.employeeName} on ticket "${ticket.title}".`, 'ticket', ticket.title, ticket.employeeEmail, buildNotificationLink('hr', 'ticket', ticket.id));
+        } else if (ticket.department === 'technical') {
+          const techEmails = await getTechnicalSupportEmails(pbListStrict);
+          for (const email of techEmails) {
+            await hrActions.addNotification(email, 'employee', `New support message from ${ticket.employeeName} on technical ticket "${ticket.title}".`, 'ticket', ticket.title, ticket.employeeEmail, buildNotificationLink('employee', 'ticket', ticket.id));
+          }
         }
+        // Dashboard-only for Admin (see createTicket's admin notification
+        // comment above) — HR or Technical already got the pushable copy.
+        await hrActions.addNotification('all', 'admin', `New support message from ${ticket.employeeName} on ticket "${ticket.title}".`, undefined, undefined, ticket.employeeEmail, buildNotificationLink('admin', 'ticket', ticket.id));
       }
-      // Dashboard-only for Admin (see createTicket's admin notification
-      // comment above) — HR or Technical already got the pushable copy.
-      await hrActions.addNotification('all', 'admin', `New support message from ${ticket.employeeName} on ticket "${ticket.title}".`, undefined, undefined, ticket.employeeEmail, buildNotificationLink('admin', 'ticket', ticket.id));
+    } catch (err) {
+      console.error('[Tickets] Reply saved, but notifying failed:', err);
+      return { notified: false };
     }
+    return { notified: true };
   },
   updateTicketStatus: async (
     ticket: Ticket,

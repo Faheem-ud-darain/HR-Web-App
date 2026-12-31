@@ -68,7 +68,7 @@ export function useNativeBackButtonHandler() {
       listener = await CapacitorApp.addListener('backButton', () => {
         // Priority 1: Close open Modal / Sheet overlay
         if (getModalCount() > 0) {
-          window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+          window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }));
           return;
         }
 

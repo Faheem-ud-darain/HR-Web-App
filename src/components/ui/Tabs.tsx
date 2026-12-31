@@ -76,10 +76,10 @@ export function Tabs<T extends string>({ value, onChange, items, variant = 'unde
         const active = item.value === value;
         const tone = item.tone ?? 'default';
         const style = {
-          underline: `flex items-center gap-1.5 shrink-0 whitespace-nowrap px-4 py-2 text-sm font-semibold rounded-t-lg border-b-2 transition-colors ${active ? 'border-orange-500 text-orange-700 bg-orange-50' : 'border-transparent text-slate-500 hover:text-slate-800'}`,
-          segmented: `${compact ? 'px-2.5 py-1' : 'px-4 py-2'} rounded-lg text-xs font-bold transition-colors flex items-center justify-center gap-2 ${fill ? 'flex-1' : ''} ${active ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'}`,
-          pills: `shrink-0 rounded-full px-4 min-h-9 text-xs font-bold uppercase tracking-wider border transition-colors ${active ? 'bg-brand border-transparent text-black' : 'border-ink/15 text-ink/70 hover:text-ink hover:border-ink/40'}`,
-          chips: `${compact ? 'px-3 py-1 rounded-full' : 'px-3.5 py-2 rounded-xl'} text-xs font-bold transition-colors flex items-center gap-1.5 whitespace-nowrap ${active ? CHIP_ACTIVE[tone] : CHIP_IDLE[tone]}`,
+          underline: `tap-tall flex items-center gap-1.5 shrink-0 whitespace-nowrap px-4 py-2 text-sm font-semibold rounded-t-lg border-b-2 transition-colors ${active ? 'border-orange-500 text-orange-700 bg-orange-50' : 'border-transparent text-slate-500 hover:text-slate-800'}`,
+          segmented: `tap-tall ${compact ? 'px-2.5 py-1' : 'px-4 py-2'} rounded-lg text-xs font-bold transition-colors flex items-center justify-center gap-2 ${fill ? 'flex-1' : ''} ${active ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'}`,
+          pills: `tap-area shrink-0 rounded-full px-4 min-h-9 text-xs font-bold uppercase tracking-wider border transition-colors ${active ? 'bg-brand border-transparent text-black' : 'border-ink/15 text-ink/70 hover:text-ink hover:border-ink/40'}`,
+          chips: `tap-tall ${compact ? 'px-3 py-1 rounded-full' : 'px-3.5 py-2 rounded-xl'} text-xs font-bold transition-colors flex items-center gap-1.5 whitespace-nowrap ${active ? CHIP_ACTIVE[tone] : CHIP_IDLE[tone]}`,
         }[variant];
         return (
           <button key={item.value} type="button" role="tab" id={idPrefix ? `${idPrefix}-${item.value}` : undefined} aria-controls={panelId} aria-selected={active} tabIndex={active ? 0 : -1} onClick={() => onChange(item.value)} className={style}>

@@ -1,7 +1,5 @@
 'use client';
 
-import { ignoreNoReply } from '@/lib/issueReports/capture';
-
 import { NoticeModal } from '@/components/ui/NoticeModal';
 import { TaskDetailModal } from './_components/TaskDetailModal';
 import { ShortShiftModal } from './_components/ShortShiftModal';
@@ -15,10 +13,13 @@ import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { useRouter } from 'next/navigation';
 import { TimesheetReviewModal } from "@/app/(dashboard)/employee/_components/TimesheetReviewModal";
 import { DashboardGreeting } from './_components/DashboardGreeting';
-import { EmployeeStats } from './_components/EmployeeStats';
+import { useStatCards } from './_components/EmployeeStats';
+import { DashboardGrid } from '@/components/dashboard/DashboardGrid';
+import type { CardSize } from '@/lib/core/dashboardLayout';
 import { TasksCard } from './_components/TasksCard';
 import { RecentLeavesCard } from './_components/RecentLeavesCard';
 import { AnnouncementsCard } from './_components/AnnouncementsCard';
+import { MarkAnnouncementsSeen } from './_components/MarkAnnouncementsSeen';
 import { TeamCard } from './_components/TeamCard';
 import { TeamMonitorCard } from './_components/TeamMonitorCard';
 import { ReferralCard } from './_components/ReferralCard';
@@ -474,29 +475,15 @@ export default function EmployeeDashboard() {
   // the two can never silently disagree about who an announcement is for.
   const myAnnouncements = announcements.filter(ann => isAnnouncementForProfile(ann, userProfile));
 
-  // Unread-announcement highlighting: snapshot the read map once per visit
-  // (announcementSeenRef guards against re-snapshotting on background
-  // refetches) so an announcement that was unread when the page loaded stays
-  // visibly highlighted for the whole visit — see the state comment above.
-  // markAnnouncementsSeen is safe to call every time this list changes since
-  // it no-ops for anyone already recorded as having seen a given
-  // announcement.
-  useEffect(() => {
-    const email = userProfile?.email;
-    if (!email || myAnnouncements.length === 0) return;
-    // Read first, then mark: after a failed read nothing is marked, so the retry still sees what was unread on arrival.
-    void (async () => {
-      if (!announcementSeenRef.current) {
-        const map = await hrActions.getAnnouncementReadMap();
-        if (!announcementSeenRef.current) {
-          announcementSeenRef.current = true;
-          setAnnouncementReadMap(map);
-        }
-      }
-      await hrActions.markAnnouncementsSeen(myAnnouncements, email);
-    })().catch(ignoreNoReply);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [myAnnouncements.length, userProfile?.email]);
+  // Keep what had been viewed before this visit, so an announcement that was unread when the page loaded stays
+  // highlighted for the whole visit (the ref guards against replacing it later).
+  const onSeenBefore = (before: Record<string, string[]>) => {
+    if (announcementSeenRef.current) return;
+    announcementSeenRef.current = true;
+    setAnnouncementReadMap(before);
+  };
+
+  const statCards = useStatCards({ profile: userProfile, leaves: allLeaves, tasksNeedingAttention, payroll: payrollSelf });
 
   return (
     <div className="space-y-4 md:space-y-6">
@@ -507,21 +494,21 @@ export default function EmployeeDashboard() {
       <ShiftControlCard shiftActive={shiftActive} userProfile={userProfile} geoPermission={geo.permission} liveDistance={geo.liveDistance} gpsNote={geo.gpsNote} isTrackingLiveFor={isTrackingLiveFor} setPingingTracker={setPingingTracker} setTrackerHeartbeat={setTrackerHeartbeat} onStartBlocked={setStartBlock} onShortShift={setShortShift} setShiftActive={setShiftActive} openShiftRef={openShiftRef} refetchTimesheets={refetchTimesheets} pingingTracker={pingingTracker} allTimesheets={allTimesheets} geoErrorMsg={geo.error} onEnableLocation={geo.accept} onUseThisDevice={geo.useThisDevice} trackerHeartbeat={trackerHeartbeat} shiftKnown={allTimesheets !== undefined} shiftLoadFailed={timesheetsFailed && allTimesheets === undefined} onRetryShift={() => { void refetchTimesheets(); }} />
 
 
-      <EmployeeStats profile={userProfile} leaves={allLeaves} tasksNeedingAttention={tasksNeedingAttention} payroll={payrollSelf} />
-
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 md:gap-6 items-start">
-        {/* Announcements lead on a phone (they are what changes day to day); on a desktop they sit beside the work. */}
-        <div className="space-y-4 md:space-y-6 lg:col-span-7 lg:order-1 order-2">
-          <TasksCard tasks={myTasks} now={now} onOpen={setSelectedTask} />
-          <RecentLeavesCard leaves={leaves} query={searchQuery} />
-        </div>
-        <div className="space-y-4 md:space-y-6 lg:col-span-5 lg:order-2 order-1">
-          <AnnouncementsCard announcements={myAnnouncements} email={userProfile?.email} readMap={announcementReadMap} loading={isInitialLoading} />
-          <TeamCard me={userProfile} everyone={allEmployees} loading={isInitialLoading} />
-          {userProfile?.isTeamLead && <TeamMonitorCard lead={userProfile} everyone={allEmployees} isTrackingLiveFor={isTrackingLiveFor} onReview={handleOpenReviewModal} />}
-          <ReferralCard />
-        </div>
-      </div>
+      <DashboardGrid cards={[
+        ...statCards,
+        { id: 'announcements', title: 'Company Announcements', sizes: ['l', 'xl'], size: 'l', content: (
+          <>
+            {/* Recorded as seen only while this card is on the dashboard. */}
+            <MarkAnnouncementsSeen announcements={myAnnouncements} email={userProfile?.email} onBefore={onSeenBefore} />
+            <AnnouncementsCard announcements={myAnnouncements} email={userProfile?.email} readMap={announcementReadMap} loading={isInitialLoading} />
+          </>
+        ) },
+        { id: 'tasks', title: 'My Tasks', sizes: ['l', 'xl'], size: 'l', content: <TasksCard tasks={myTasks} now={now} onOpen={setSelectedTask} /> },
+        { id: 'recent-leaves', title: 'Recent Leave Requests', sizes: ['l', 'xl'], size: 'l', content: <RecentLeavesCard leaves={leaves} query={searchQuery} /> },
+        { id: 'team', title: 'My Team', sizes: ['l', 'xl'], size: 'l', content: <TeamCard me={userProfile} everyone={allEmployees} loading={isInitialLoading} /> },
+        ...(userProfile?.isTeamLead ? [{ id: 'team-monitor', title: 'Team Tracker Monitor', sizes: ['l', 'xl'] as CardSize[], size: 'l' as const, content: <TeamMonitorCard lead={userProfile} everyone={allEmployees} isTrackingLiveFor={isTrackingLiveFor} onReview={handleOpenReviewModal} /> }] : []),
+        { id: 'referral', title: 'Referral', sizes: ['m', 'l'], size: 'l', content: <ReferralCard /> },
+      ]} />
 
       {/* Start Shift prompts. Each blocks the shift for a different reason; see isMobileDevice and TRACKER_MIN_VERSION in
           trackerSetup.ts. */}

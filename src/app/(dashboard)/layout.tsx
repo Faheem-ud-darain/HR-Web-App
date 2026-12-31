@@ -17,6 +17,7 @@ import { MaintenanceNoticePopup } from '@/components/ui/MaintenanceNoticePopup';
 import { ForcedPasswordChangeModal } from '@/components/ui/ForcedPasswordChangeModal';
 import { PushPermissionPrompt } from '@/components/ui/PushPermissionPrompt';
 import { NativeBackButtonHandler } from '@/components/layout/NativeBackButtonHandler';
+import { BackGuard } from '@/lib/backGuard';
 import { useAnyModalOpen } from '@/lib/modalStack';
 import { Button } from '@/components/ui/Button';
 import { DashboardSkeleton } from '@/components/ui/Skeleton';
@@ -283,6 +284,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   return (
     <div className="flex h-screen bg-chrome overflow-hidden relative">
       <NativeBackButtonHandler />
+      <BackGuard />
       <Sidebar role={role} />
       {/* min-w-0 here too: this is itself a flex item of the row above
           (alongside Sidebar), and without it a wide descendant (e.g. the
@@ -295,7 +297,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         <TopNav />
         <main className={`flex-1 w-full min-w-0 overflow-x-hidden bg-app rounded-t-2xl ${
           chatScreen
-            ? 'overflow-hidden flex flex-col p-1.5 pb-2.5 md:px-6 lg:px-8 2xl:px-12 md:py-8'
+            ? 'overflow-hidden flex flex-col p-0 max-md:rounded-none md:px-6 lg:px-8 2xl:px-12 md:py-8'
             : isTicketPanelOpen
               // Ticket conversation panel is open — lock the scroll container
               // exactly like the chat screen so the OS keyboard does not try

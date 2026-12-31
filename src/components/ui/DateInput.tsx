@@ -12,7 +12,7 @@ function openPicker(el: HTMLInputElement | null) {
   try { el.showPicker(); } catch { el.focus(); }
 }
 
-const BUTTON = 'absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-slate-400 hover:text-orange-600 focus-visible:outline-2 focus-visible:outline-orange-500';
+const BUTTON = 'tap-area absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-slate-400 hover:text-orange-600 focus-visible:outline-2 focus-visible:outline-orange-500';
 // Our button replaces the browser's own little calendar so there is only one.
 const NO_NATIVE_ICON = 'pr-9 [&::-webkit-calendar-picker-indicator]:hidden';
 

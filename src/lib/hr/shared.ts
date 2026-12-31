@@ -433,16 +433,30 @@ function resolveReadScope(scope: ReadScope = 'own'): { key: string; filter?: str
     : { key: 'none', filter: 'email = ""' };
 }
 
-export async function pbGetIdSetMap(collection: string, field: string, readScope: ReadScope = 'own'): Promise<Record<string, string[]>> {
-  const scope = resolveReadScope(readScope);
+// What a person was only SHOWN is kept in a second row of the same collection, so saving it can never write over what they
+// acknowledged, whichever tab or device does it. Its key still looks like an email, in case the column checks for one, but ends
+// in a reserved domain (.invalid) that no real account can have, so it can never be somebody else's address.
+export const viewsRowEmail = (email: string): string => `${email.toLowerCase()}.seen.invalid`;
+const ownerOfRow = (rowEmail: string): string => rowEmail.replace(/\.seen\.invalid$/i, '');
+
+export async function pbGetIdSetMap(collection: string, field: string, readScope: ReadScope = 'own', withViews = false): Promise<Record<string, string[]>> {
+  let scope = resolveReadScope(readScope);
+  // Asking for particular people's rows: ask for their view rows too.
+  if (withViews && scope.filter && scope.key !== 'none') {
+    const people = readScope !== 'own' && readScope !== 'all' ? readScope.emails : [getSessionEmail() || ''];
+    const rows = [...new Set(people.map(e => (e || '').trim().toLowerCase()).filter(Boolean))].flatMap(e => [e, viewsRowEmail(e)]);
+    const params = Object.fromEntries(rows.map((e, i) => [`e${i}`, e]));
+    scope = { key: `views:${scope.key}`, filter: pbFilter(rows.map((_, i) => `email = {:e${i}}`).join(' || '), params) };
+  }
   const map = await coalesce(`idset:${collection}:${field}:${scope.key}`, READ_MAP_TTL_MS, async () => {
     const rows = await pb.collection(collection).getFullList({ requestKey: null, batch: 200, fields: `email,${field}`, ...(scope.filter ? { filter: scope.filter } : {}) });
     const built: Record<string, string[]> = {};
     (rows as PbRow[]).forEach(r => {
       const ids: string[] = Array.isArray(r[field]) ? r[field] : [];
+      const owner = withViews ? ownerOfRow(r.email) : r.email;
       ids.forEach(id => {
         if (!built[id]) built[id] = [];
-        built[id].push(r.email);
+        if (!built[id].includes(owner)) built[id].push(owner);
       });
     });
     return built;
@@ -450,32 +464,53 @@ export async function pbGetIdSetMap(collection: string, field: string, readScope
   return cloneMap(map);
 }
 
-export async function pbMarkIdsInField(collection: string, field: string, entityIds: string[], email: string): Promise<void> {
-  if (!email || entityIds.length === 0) return;
+// One write at a time per row from this tab: two that read the same row would each save without the other's ids.
+const markQueue = new Map<string, Promise<unknown>>();
+
+export function pbMarkIdsInField(collection: string, field: string, entityIds: string[], email: string, onBefore?: (ids: string[]) => void): Promise<void> {
+  if (!email || entityIds.length === 0) return Promise.resolve();
+  const key = `${collection}:${email.toLowerCase()}`;
+  const write = () => markIds(collection, field, entityIds, email, onBefore);
+  // A lock shared by every tab of this browser, so two tabs cannot each save the row without the other's ids.
+  const locked = async () => {
+    if (typeof navigator !== 'undefined' && navigator.locks) await navigator.locks.request(`mark:${key}`, write);
+    else await write();
+  };
+  const next = (markQueue.get(key) ?? Promise.resolve()).catch(() => {}).then(locked);
+  markQueue.set(key, next);
+  return next;
+}
+
+// Each request is cancelled after this long, so one that never answers cannot hold the lock other tabs wait for.
+const MARK_TIMEOUT_MS = 15_000;
+const bounded = () => ({ requestKey: null, ...(typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? { signal: AbortSignal.timeout(MARK_TIMEOUT_MS) } : {}) });
+
+async function markIds(collection: string, field: string, entityIds: string[], email: string, onBefore?: (ids: string[]) => void): Promise<void> {
   const emailLower = email.toLowerCase();
   let existing: PbJson = null;
   try {
-    existing = await pb.collection(collection).getFirstListItem(pbFilter('email = {:email}', { email: emailLower }), { requestKey: null });
+    existing = await pb.collection(collection).getFirstListItem(pbFilter('email = {:email}', { email: emailLower }), bounded());
   } catch (err) {
     if (isUnreachable(err)) throw err; // could not look: creating a row now would collide with the existing one
     existing = null;
   }
   const current: string[] = existing && Array.isArray(existing[field]) ? existing[field] : [];
+  onBefore?.(current); // handed over before the write, so a failed or unanswered write cannot lose it
   const merged = Array.from(new Set([...current, ...entityIds]));
   if (existing) {
     if (merged.length === current.length) return; // nothing new to persist
-    await pb.collection(collection).update(existing.id, { [field]: merged }, { requestKey: null });
+    await pb.collection(collection).update(existing.id, { [field]: merged }, bounded());
   } else {
     try {
-      await pb.collection(collection).create({ email: emailLower, [field]: merged }, { requestKey: null });
+      await pb.collection(collection).create({ email: emailLower, [field]: merged }, bounded());
     } catch (err) {
       // The row appeared meanwhile (a lost reply, or another tab): add to it instead.
       if (isUnreachable(err)) throw err;
-      const row = await pb.collection(collection).getFirstListItem(pbFilter('email = {:email}', { email: emailLower }), { requestKey: null }).catch(() => null);
+      const row = await pb.collection(collection).getFirstListItem(pbFilter('email = {:email}', { email: emailLower }), bounded()).catch(() => null);
       if (!row) throw err;
       const have: string[] = Array.isArray(row[field]) ? row[field] : [];
       const all = Array.from(new Set([...have, ...entityIds]));
-      if (all.length !== have.length) await pb.collection(collection).update(row.id, { [field]: all }, { requestKey: null });
+      if (all.length !== have.length) await pb.collection(collection).update(row.id, { [field]: all }, bounded());
     }
   }
   // Next read of this map must see the write.

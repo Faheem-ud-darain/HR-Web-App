@@ -2,11 +2,14 @@ import { NextResponse } from 'next/server';
 import { requireSession, verifyPassword, hashPassword } from '@/lib/serverAuth';
 import type { PbRow } from '@/lib/pbTypes';
 import { classifySelfProfilePatch } from '@/lib/profileSelfFields';
-import { DOCS_BUDGET_BYTES, overBudgetMessage, storedDocsBytes } from '@/lib/core/onboarding';
+import { cleanLayout } from '@/lib/core/dashboardLayout';
+import { DOCS_BUDGET_BYTES, cleanChangeRequests, docSizesByItem, missingResubmissions, overBudgetMessage, storedDocsBytes } from '@/lib/core/onboarding';
 import {
   adminFindProfileByEmail,
   adminUpdateProfile,
   adminGetExtras,
+  adminGetDashboardLayout,
+  adminSetDashboardLayout,
   adminMergeExtras,
   adminMergeDocs,
   adminUploadProfilePicture,
@@ -54,9 +57,12 @@ export async function GET(request: Request) {
     const profile = await adminFindProfileByEmail(session.email);
     if (!profile) return NextResponse.json({ error: 'Profile not found.' }, { status: 404 });
 
-    const [extras, docs] = await Promise.all([
+    let layoutUnknown = false;
+    const [extras, docs, layout] = await Promise.all([
       adminGetExtras(profile.id),
       adminGetProfileDocs(profile.id),
+      // A layout that cannot be read must not hide the profile, but it must not look like there is none either.
+      adminGetDashboardLayout(profile.id).catch(() => { layoutUnknown = true; return null; }),
     ]);
 
     return NextResponse.json({
@@ -68,9 +74,12 @@ export async function GET(request: Request) {
       companyPhone: extras?.companyPhone || '',
       cvFileName: docs?.cvFileName || '',
       identityDocs: docs?.identityDocs || [],
+      dashboardLayout: cleanLayout(layout),
+      dashboardLayoutUnknown: layoutUnknown,
       passportFileName: docs?.passportFileName || '',
       // How much of the shared documents budget is used (the files themselves are never sent here).
       docsBytes: storedDocsBytes(docs),
+      docSizes: docSizesByItem(docs),
       // File *data* (base64) is intentionally omitted from the GET response
       // beyond what's needed to show "a document is on file" — the profile
       // page only needs the filenames to render its "Uploaded" state, not
@@ -135,6 +144,21 @@ export async function PATCH(request: Request) {
       return NextResponse.json({ ok: true });
     }
 
+    // Someone HR sent back must send every item HR marked. Checked before anything is written.
+    const current = checked.submitsOnboarding ? await adminGetExtras(profile.id) : null;
+    const asked = current?.approvalStatus === 'rejected' ? cleanChangeRequests(current.approvalChanges) : [];
+    if (asked.length > 0) {
+      const missing = missingResubmissions(asked, body, profile.region);
+      if (missing.length > 0) return NextResponse.json({ error: `Still needed: ${missing.join(', ')}.` }, { status: 400 });
+    }
+
+    if (body.onboardingCompleted === false) {
+      const extras = current ?? await adminGetExtras(profile.id);
+      if (cleanChangeRequests(extras.approvalChanges).length > 0) {
+        return NextResponse.json({ error: 'Send the items HR asked for instead.' }, { status: 400 });
+      }
+    }
+
     // The documents (CV, identity scans, passport) share one stored record with a size limit. Check that BEFORE
     // anything is written, so a too-large file cannot leave the bank details or phones half-saved.
     const docUpdates: PbRow = {};
@@ -150,10 +174,23 @@ export async function PATCH(request: Request) {
       }
     }
 
+    // Another device may have saved a newer arrangement since this one was loaded. (A check, not a lock: the database has
+    // no conditional write, so two saves in the same instant can still cross.)
+    const layout = body.dashboardLayout !== undefined ? cleanLayout(body.dashboardLayout) : null;
+    if (layout) {
+      const current = cleanLayout(await adminGetDashboardLayout(profile.id));
+      if (current && current.at > layout.at) {
+        return NextResponse.json({ error: 'A newer dashboard layout was saved on another device.' }, { status: 409 });
+      }
+    }
+
     const realFields: PbRow = {};
     for (const [clientKey, pbKey] of Object.entries(REAL_FIELD_MAP)) {
       if (body[clientKey] !== undefined) realFields[pbKey] = body[clientKey];
     }
+    // Finishing onboarding opens the dashboard unless a status says otherwise, so that flag is saved after everything else.
+    const completes = realFields.onboarding_completed === true;
+    if (completes) delete realFields.onboarding_completed;
     if (Object.keys(realFields).length > 0) {
       await adminUpdateProfile(profile.id, realFields);
     }
@@ -162,16 +199,7 @@ export async function PATCH(request: Request) {
     for (const key of KV_EXTRA_KEYS) {
       if (body[key] !== undefined) extraUpdates[key] = body[key];
     }
-    if (checked.submitsOnboarding) {
-      // Server decides the status: 'pending' (HR/Admin approve or reject elsewhere). An already
-      // approved profile is left approved.
-      const current = await adminGetExtras(profile.id);
-      if (current.approvalStatus !== 'approved') extraUpdates.approvalStatus = 'pending';
-    }
-    if (Object.keys(extraUpdates).length > 0) {
-      await adminMergeExtras(profile.id, extraUpdates);
-    }
-
+    if (layout) await adminSetDashboardLayout(profile.id, layout);
     if (Object.keys(docUpdates).length > 0) {
       await adminMergeDocs(profile.id, docUpdates, existingDocs);
     }
@@ -179,6 +207,19 @@ export async function PATCH(request: Request) {
     if (body.profilePicture !== undefined) {
       await adminUploadProfilePicture(profile.id, body.profilePicture);
     }
+
+    // Written last, so a submission only reaches HR once everything in it has been saved.
+    // HR may have decided again while the files were uploading; that newer decision stands.
+    const resubmits = !!current && current.approvalStatus !== 'approved';
+    if (resubmits || Object.keys(extraUpdates).length > 0) {
+      // Server decides the status: 'pending' (HR/Admin approve or reject elsewhere). An already approved profile is
+      // left approved, and a decision HR made while the files were uploading stands.
+      await adminMergeExtras(profile.id, (stored: { approvalReviewedAt?: string }) => ({
+        ...extraUpdates,
+        ...(resubmits && stored.approvalReviewedAt === current!.approvalReviewedAt ? { approvalStatus: 'pending', approvalChanges: [] } : {}),
+      }));
+    }
+    if (completes) await adminUpdateProfile(profile.id, { onboarding_completed: true });
 
     return NextResponse.json({ ok: true });
   } catch (err) {

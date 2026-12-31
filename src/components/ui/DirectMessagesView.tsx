@@ -5,6 +5,7 @@ import { Profile, displayName } from '@/lib/hrData';
 import { TeamChatView } from './TeamChatView';
 import { ChatPage } from '@/components/ui/chat/ChatPage';
 import { SearchInput } from '@/components/ui/SearchInput';
+import { GlassBack, GlassHeader, useGoBack } from '@/components/ui/GlassBar';
 
 interface DirectMessagesViewProps {
   allProfiles: Profile[];
@@ -14,6 +15,7 @@ interface DirectMessagesViewProps {
 
 export function DirectMessagesView({ allProfiles, currentUserEmail, currentUserRole }: DirectMessagesViewProps) {
   const [searchQuery, setSearchQuery] = useState('');
+  const goBack = useGoBack();
 
   // Filter out HR and Admin users so they only message regular employees/team leads
   // (or keep everyone if they want to message each other, but typically DMs are HR<->Employee)
@@ -39,7 +41,8 @@ export function DirectMessagesView({ allProfiles, currentUserEmail, currentUserR
 
   if (teams.length === 0 && !searchQuery.trim()) {
     return (
-      <div className="flex flex-col items-center justify-center h-full text-slate-500">
+      <div className="relative flex flex-col items-center justify-center h-full text-slate-500">
+        <GlassHeader className="md:hidden"><GlassBack label="Back" onClick={goBack} /></GlassHeader>
         <p>No employees found to message.</p>
       </div>
     );
@@ -51,9 +54,6 @@ export function DirectMessagesView({ allProfiles, currentUserEmail, currentUserR
       subtitle="Private conversations with individual employees."
       action={<SearchInput fieldSize="md" value={searchQuery} onChange={setSearchQuery} placeholder="Search employees..." wrapperClassName="w-64" />}
     >
-      {/* On a phone the title is hidden, so the search sits above the chat instead. */}
-      <SearchInput fieldSize="md" value={searchQuery} onChange={setSearchQuery} placeholder="Search employees..." wrapperClassName="md:hidden shrink-0" />
-
       {teams.length > 0 ? (
         <TeamChatView
           teams={teams}
@@ -61,7 +61,6 @@ export function DirectMessagesView({ allProfiles, currentUserEmail, currentUserR
           currentUserRole={currentUserRole}
           allProfiles={allProfiles}
           oversight={false} // oversight=false because HR/Admin are legitimate participants in these DM threads
-          mobileSelectorStyle="dropdown"
         />
       ) : (
         <div className="flex-1 flex items-center justify-center bg-slate-50 border border-slate-200 rounded-xl text-slate-500">

@@ -10,6 +10,8 @@ export const SELF_EDITABLE_KEYS = [
   'personalPhone', 'companyPhone',
   'cvFileName', 'cvFileData', 'identityDocs', 'passportFileName', 'passportFileData',
   'profilePicture',
+  // How they have arranged their own dashboard (checked by cleanLayout before it is stored).
+  'dashboardLayout',
   // Onboarding submission (see OnboardingFlow / the resubmit button in (dashboard)/layout.tsx).
   'onboardingCompleted', 'approvalStatus',
   // Password change (handled first by the route).
@@ -18,7 +20,7 @@ export const SELF_EDITABLE_KEYS = [
 
 // Named so the error can say "you may not change this" (403) rather than "unknown field" (400).
 export const HR_CONTROLLED_KEYS = [
-  'approvalStatus', 'approvalReviewedBy', 'approvalReviewedAt', 'approvalRejectionReason',
+  'approvalStatus', 'approvalReviewedBy', 'approvalReviewedAt', 'approvalRejectionReason', 'approvalChanges',
   'role', 'baseSalary', 'salaryStartDate', 'region', 'joinedDate', 'fullName', 'email', 'password',
   'teams', 'isTeamLead', 'leadTeams', 'isWarehouseLead', 'managedWarehouses', 'assignedWarehouses',
   'jobTitle', 'gender', 'alias', 'accountCreationDate', 'lastIncrementProcessedYear', 'mustChangePassword',

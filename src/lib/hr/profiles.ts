@@ -7,6 +7,8 @@
 // hrData.ts monolith (plan 014). See plans/014-split-hrdata-monolith.md.
 
 'use client';
+import type { DashboardLayout } from '@/lib/core/dashboardLayout';
+import { describeChanges, type ChangeRequest } from '../core/onboarding';
 import { OVERLAY_KEYS, PROFILE_DOC_KEYS, fromProfileFields } from '../profileFields';
 import { useQuery } from '@tanstack/react-query';
 import { pb } from '../pocketbase';
@@ -16,8 +18,7 @@ import type { Profile, UserSessionSlot, Screenshot, ProfileSelf } from './types'
 import { pbFilter } from '../pbFilter';
 import {
   pbList, pbListStrict, pbListByEmailField, pbCreate, pbUpdate, pbDelete, pbFindByField, pbUpsertByField, pbDeleteByField, pbDeleteKVByKeys, pbGetKV,
-  looksLikeRealId,
-} from './shared';
+  looksLikeRealId, viewsRowEmail } from './shared';
 import {
   hrActions, getPayrollForEmployeeAdmin, deletePayrollForEmployeeAdmin,
   getCareerApplicationsForEmailAdmin, deleteCareerApplicationsForEmailAdmin,
@@ -194,8 +195,10 @@ export function useProfileDocuments(profileId: string | null | undefined) {
 }
 
 export function useProfileSelf() {
+  // Per account: another tab can change who is signed in, and one person's record must not be shown as another's.
+  const email = (getSessionEmail() || '').toLowerCase();
   return useQuery({
-    queryKey: ['profile_self'],
+    queryKey: ['profile_self', email],
     queryFn: async (): Promise<ProfileSelf | null> => {
       const token = getAuthToken();
       if (!token) return null;
@@ -217,6 +220,7 @@ export async function updateProfileSelf(fields: Partial<{
   profilePicture: string;
   onboardingCompleted: boolean;
   approvalStatus: string;
+  dashboardLayout: DashboardLayout;
 }>): Promise<void> {
   const token = getAuthToken();
   if (!token) throw new Error('Not signed in.');
@@ -282,9 +286,9 @@ export async function approveOnboardingServer(profile: Profile, _reviewerEmail?:
   await hrActions.addNotification(profile.email, 'employee', 'Your onboarding documents were approved — your dashboard is now unlocked!');
 }
 
-export async function rejectOnboardingServer(profile: Profile, _reviewerEmail: string, reason: string): Promise<void> {
-  await adminProfileRequest('PUT', { action: 'rejectOnboarding', profileId: profile.id, rejectionReason: reason });
-  await hrActions.addNotification(profile.email, 'employee', `Your onboarding documents need another look: ${reason}`);
+export async function rejectOnboardingServer(profile: Profile, _reviewerEmail: string, reason: string, changes: ChangeRequest[] = []): Promise<void> {
+  await adminProfileRequest('PUT', { action: 'rejectOnboarding', profileId: profile.id, rejectionReason: reason, changes });
+  await hrActions.addNotification(profile.email, 'employee', `Your onboarding documents need another look: ${describeChanges(changes, reason)}`);
 }
 
 export async function resetPasswordServer(profileId: string, newPassword: string): Promise<void> {
@@ -515,6 +519,7 @@ export const profileActions = {
           pbDeleteByField('hr_notification_reads', 'email', lower),
           pbDeleteByField('hr_notification_cleared', 'email', lower),
           pbDeleteByField('hr_announcement_reads', 'email', lower),
+          pbDeleteByField('hr_announcement_reads', 'email', viewsRowEmail(lower)),
           pbDeleteByField('hr_message_reads', 'email', lower),
           pbDeleteByField('hr_notification_prefs', 'email', lower),
           pbDeleteByField('hr_user_sessions', 'email', lower),

@@ -93,7 +93,7 @@ const nextConfig: NextConfig = {
       "media-src 'self' blob:",
       // The document preview (DocumentPreviewModal) shows PDFs in a frame: uploaded ones are data: URLs, stored ones come from
       // PocketBase. Without this entry default-src 'self' blocks both, and HR sees an empty preview.
-      "frame-src 'self' data: https://pb.delcargo.us",
+      "frame-src 'self' data:",
       // Equivalent to X-Frame-Options: DENY, expressed the modern way —
       // kept both below since X-Frame-Options is still honored by a few
       // older embedded webviews CSP's frame-ancestors doesn't reach.
