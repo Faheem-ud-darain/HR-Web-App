@@ -45,6 +45,12 @@ export function FloatingAssistant({ role }: { role: 'hr' | 'admin' }) {
     setClosing(!open && !reduced);
   }
 
+  // Where focus goes when the window closes: back to the orb, or, while it is hidden over a ticket, to that ticket.
+  const returnFocus = () => {
+    if (!coversSend) return buttonRef.current?.focus();
+    [...document.querySelectorAll<HTMLElement>('[data-ticket-focus]')].find(el => el.getClientRects().length > 0)?.focus();
+  };
+
   // While the window is closed, float a small suggestion beside the orb every so often so people
   // notice Del is there. It hides itself after a few seconds and stops for the tab once dismissed twice.
   useEffect(() => {
@@ -79,13 +85,14 @@ export function FloatingAssistant({ role }: { role: 'hr' | 'admin' }) {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !document.querySelector('[role="dialog"][aria-modal="true"]')) {
         setAssistantOpen(false);
-        buttonRef.current?.focus();
+        returnFocus();
       }
     };
     // On window, not document: the Android app's Back button arrives as an Escape dispatched on window.
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [open]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- returnFocus only changes with coversSend
+  }, [open, coversSend]);
 
   // Real dialogs sit above this (z-100) so they cover it; the ticket screen's full-screen panel (z-40) sits below it.
   if (onAssistantPage) return null;
@@ -103,7 +110,7 @@ export function FloatingAssistant({ role }: { role: 'hr' | 'admin' }) {
           <ChatPanel
             variant="window"
             role={role}
-            onClose={() => { setAssistantOpen(false); buttonRef.current?.focus(); }}
+            onClose={() => { setAssistantOpen(false); returnFocus(); }}
             onExpand={() => { setAssistantOpen(false); router.push(`/${role}/assistant`); }}
           />
         </div>
