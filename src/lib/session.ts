@@ -268,6 +268,12 @@ export function setAuthToken(token: string, remember: boolean): void {
   }
 }
 
+/** Swaps in a newly issued token, staying in whichever store (remembered or this tab only) the current one is in. */
+export function replaceAuthToken(token: string): void {
+  if (typeof window === 'undefined') return;
+  setAuthToken(token, !!window.localStorage.getItem(AUTH_TOKEN_KEY));
+}
+
 export function getAuthToken(): string | null {
   if (typeof window === 'undefined') return null;
   return window.localStorage.getItem(AUTH_TOKEN_KEY) || window.sessionStorage.getItem(AUTH_TOKEN_KEY);

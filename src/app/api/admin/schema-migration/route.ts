@@ -1,7 +1,6 @@
 import { NextResponse } from 'next/server';
 import { requireSession } from '@/lib/serverAuth';
 import { pbAdminFetch } from '@/lib/pbAdmin';
-import { hasDocs, parseLegacyDocs } from '@/lib/core/profileDocs';
 import { parseLeaveDateStrings } from '@/lib/core/leaves';
 import { errMsg } from '@/lib/errors';
 import type { PbRow } from '@/lib/pbTypes';
@@ -9,7 +8,8 @@ import type { PbRow } from '@/lib/pbTypes';
 export const runtime = 'edge';
 
 // Plan 027 (migrate hr_delcargo_store into dedicated collections) —
-// temporary, admin-only schema/migration utility. Not a permanent part of
+// temporary, admin-only schema utility. It only ADDS collections, fields and indexes: the actions that read or deleted records or opened
+// a collection to the public were removed, because a stolen Admin sign-in could have used them on any table. Not a permanent part of
 // the app's API surface: this exists purely so each phase's new
 // PocketBase collections can be created and populated from a real
 // server-side PocketBase admin session (the same one every other route in
@@ -203,17 +203,6 @@ function readReceiptSchema() {
   ];
 }
 
-// Collections that pre-existed (see the comment above READ_RECEIPT_COLLECTIONS)
-// with their own real shape — listed here ONLY so describePhase3Collections
-// can report their actual state; ensurePhase3Collections never tries to
-// create/touch these, since app code already targets their real schema.
-const PHASE_3_PREEXISTING_COLLECTIONS = [
-  'hr_notification_reads',
-  'hr_notification_cleared',
-  'hr_announcement_reads',
-  'hr_message_reads',
-  'hr_notification_prefs',
-];
 
 const PHASE_3_OTHER_COLLECTIONS: Array<{ name: string; schema: PbRow[]; indexes: string[] }> = [
   {
@@ -476,37 +465,6 @@ export async function POST(request: Request) {
       const results = await ensurePhase1Collections();
       return NextResponse.json({ ok: true, results });
     }
-    if (body.action === 'fixUserSessionsRules') {
-      // hr_user_sessions pre-existed this plan with admin-only rules
-      // (listRule: null etc.) — that blocks the anonymous, client-side
-      // calls profiles.ts makes (this app never produces a PocketBase-
-      // recognized login; see plan 012). Bring it to the same public-rule
-      // posture hr_tracking_settings/hr_ticket_presence already have,
-      // rather than leaving a collection nothing can actually reach.
-      const existing = await pbAdminFetch('/api/collections/hr_user_sessions');
-      await pbAdminFetch(`/api/collections/${existing.id}`, {
-        method: 'PATCH',
-        body: JSON.stringify({ listRule: '', viewRule: '', createRule: '', updateRule: '', deleteRule: '' }),
-      });
-      return NextResponse.json({ ok: true });
-    }
-    if (body.action === 'makeCollectionPublic') {
-      // Generalized version of fixUserSessionsRules above, for any other
-      // pre-existing collection discovered mid-phase with leftover
-      // admin-only rules that actually needs to be reachable by this
-      // app's anonymous client-side code (e.g. hr_profile_docs in Phase 2 —
-      // same root cause as hr_user_sessions in Phase 1).
-      const name = body.collection;
-      if (typeof name !== 'string' || !name) {
-        return NextResponse.json({ error: 'body.collection is required.' }, { status: 400 });
-      }
-      const existing = await pbAdminFetch(`/api/collections/${name}`);
-      await pbAdminFetch(`/api/collections/${existing.id}`, {
-        method: 'PATCH',
-        body: JSON.stringify({ listRule: '', viewRule: '', createRule: '', updateRule: '', deleteRule: '' }),
-      });
-      return NextResponse.json({ ok: true, collection: name });
-    }
     if (body.action === 'ensurePhase2Collections') {
       const results = await ensurePhase2Collections();
       return NextResponse.json({ ok: true, results });
@@ -526,197 +484,6 @@ export async function POST(request: Request) {
     if (body.action === 'ensurePhase4bCollections') {
       const results = await ensurePhase4bCollections();
       return NextResponse.json({ ok: true, results });
-    }
-    if (
-      body.action === 'describePhase1Collections' ||
-      body.action === 'describePhase2Collections' ||
-      body.action === 'describePhase3Collections' ||
-      body.action === 'describePhase4Collections' ||
-      body.action === 'describePhase5Collections' ||
-      body.action === 'describePhase4bCollections'
-    ) {
-      const names = body.action === 'describePhase1Collections'
-        ? PHASE_1_COLLECTIONS.map(c => c.name)
-        : body.action === 'describePhase2Collections'
-        ? PHASE_2_COLLECTIONS.map(c => c.name)
-        : body.action === 'describePhase3Collections'
-        ? [...READ_RECEIPT_COLLECTIONS, ...PHASE_3_OTHER_COLLECTIONS.map(c => c.name), ...PHASE_3_PREEXISTING_COLLECTIONS]
-        : body.action === 'describePhase4Collections'
-        ? PHASE_4_COLLECTIONS.map(c => c.name)
-        : body.action === 'describePhase5Collections'
-        ? PHASE_5_COLLECTIONS.map(c => c.name)
-        : ['hr_tracker_signals'];
-      const results: PbRow = {};
-      for (const name of names) {
-        try {
-          const schema = await pbAdminFetch(`/api/collections/${name}`);
-          results[name] = {
-            fields: (schema?.schema || []).map((f: PbRow) => ({ name: f.name, type: f.type, unique: f.unique, required: f.required })),
-            indexes: schema?.indexes || [],
-            listRule: schema?.listRule,
-          };
-        } catch (err) {
-          results[name] = { error: errMsg(err, String(err)) };
-        }
-      }
-      return NextResponse.json({ ok: true, results });
-    }
-    if (body.action === 'describeCollection') {
-      // Ad-hoc, one-off diagnostic — describe any collection by name (not
-      // just the ones this migration plan knows about), for live-debugging
-      // an unexpected write failure against its real schema.
-      const name = body.collection;
-      if (typeof name !== 'string' || !name) {
-        return NextResponse.json({ error: 'body.collection is required.' }, { status: 400 });
-      }
-      const schema = await pbAdminFetch(`/api/collections/${name}`);
-      return NextResponse.json({
-        ok: true,
-        collection: name,
-        fields: (schema?.schema || []).map((f: PbRow) => ({ name: f.name, type: f.type, unique: f.unique, required: f.required, options: f.options })),
-        indexes: schema?.indexes || [],
-        listRule: schema?.listRule,
-        updateRule: schema?.updateRule,
-      });
-    }
-    if (body.action === 'getRecord') {
-      // Ad-hoc — fetch one record's full raw fields by collection+id, for
-      // live-debugging a specific write failure (e.g. a 400 PATCH).
-      const name = body.collection;
-      const id = body.id;
-      if (typeof name !== 'string' || !name || typeof id !== 'string' || !id) {
-        return NextResponse.json({ error: 'body.collection and body.id are required.' }, { status: 400 });
-      }
-      const record = await pbAdminFetch(`/api/collections/${name}/records/${id}`);
-      return NextResponse.json({ ok: true, record });
-    }
-    if (body.action === 'listRecords') {
-      // Ad-hoc — dump up to `perPage` raw records from any collection
-      // (optionally filtered), for live-debugging whether rows actually
-      // exist / are shaped as expected. Same spirit as getRecord/
-      // describeCollection above, just for a batch of rows instead of a
-      // known single id or the schema alone.
-      const name = body.collection;
-      if (typeof name !== 'string' || !name) {
-        return NextResponse.json({ error: 'body.collection is required.' }, { status: 400 });
-      }
-      const perPage = typeof body.perPage === 'number' ? body.perPage : 20;
-      const params = new URLSearchParams({ perPage: String(perPage) });
-      if (typeof body.filter === 'string' && body.filter) params.set('filter', body.filter);
-      const result = await pbAdminFetch(`/api/collections/${name}/records?${params.toString()}`);
-      return NextResponse.json({ ok: true, collection: name, totalItems: result?.totalItems, items: result?.items || [] });
-    }
-    if (body.action === 'backfillProfileExtrasFromKV') {
-      // One-off remediation for the Sep 2026 "employees see real names
-      // instead of aliases" regression: ensurePhase2Collections created
-      // hr_profile_extras but never copied forward the real HR-entered
-      // overlay data (alias, approval history, phone numbers, etc.) that
-      // was still sitting in the old hr_delcargo_store KV rows
-      // (hr_profile_extra_<profileId>). This copies those rows over, one
-      // time, without touching hr_delcargo_store itself.
-      //
-      // Idempotent — safe to re-run: existing hr_profile_extras data
-      // always wins over the old KV value on any field conflict, so a
-      // newer HR edit is never clobbered by stale pre-migration data.
-      // Pass { dryRun: true } to preview the merge without writing.
-      //
-      // Batches the existence/lookup checks into two list calls up front
-      // (instead of one request per profile) to stay well under
-      // Cloudflare Workers' per-invocation subrequest limit — the first
-      // version of this action did a profile-exists check + an extras
-      // lookup per row and blew past that limit with ~20 profiles.
-      const dryRun = body.dryRun === true;
-      const kvRows = await pbAdminFetch(
-        `/api/collections/hr_delcargo_store/records?perPage=200&filter=${encodeURIComponent('key ~ "hr_profile_extra_"')}`
-      );
-      const allProfiles = await pbAdminFetch('/api/collections/hr_profiles/records?perPage=200&fields=id');
-      const profileIds = new Set<string>((allProfiles?.items || []).map((p: PbRow) => p.id));
-      const allExtras = await pbAdminFetch('/api/collections/hr_profile_extras/records?perPage=200');
-      const extrasByProfileId = new Map<string, PbRow>();
-      for (const rec of allExtras?.items || []) {
-        if (rec.profile_id) extrasByProfileId.set(rec.profile_id, rec);
-      }
-
-      const results: Array<PbRow> = [];
-      for (const row of kvRows?.items || []) {
-        const profileId = String(row.key || '').replace(/^hr_profile_extra_/, '');
-        if (!profileId) continue;
-
-        // Skip rows for profiles that no longer exist (e.g. an offboarded/
-        // deleted employee) — nothing in hr_profile_extras to attach this to.
-        if (!profileIds.has(profileId)) {
-          results.push({ profileId, action: 'skipped', reason: 'profile no longer exists' });
-          continue;
-        }
-
-        let kvData: PbRow = {};
-        try {
-          kvData = typeof row.value === 'string' ? JSON.parse(row.value) : (row.value || {});
-        } catch {
-          results.push({ profileId, action: 'skipped', reason: 'unparseable KV value' });
-          continue;
-        }
-
-        const existing = extrasByProfileId.get(profileId);
-        const merged = { ...kvData, ...(existing?.data || {}) };
-
-        if (dryRun) {
-          results.push({ profileId, action: existing ? 'would_patch' : 'would_create', merged });
-          continue;
-        }
-
-        if (existing) {
-          await pbAdminFetch(`/api/collections/hr_profile_extras/records/${existing.id}`, {
-            method: 'PATCH',
-            body: JSON.stringify({ data: merged }),
-          });
-          results.push({ profileId, action: 'patched' });
-        } else {
-          await pbAdminFetch(`/api/collections/hr_profile_extras/records`, {
-            method: 'POST',
-            body: JSON.stringify({ profile_id: profileId, data: merged }),
-          });
-          results.push({ profileId, action: 'created' });
-        }
-      }
-      return NextResponse.json({ ok: true, dryRun, count: results.length, results });
-    }
-    if (body.action === 'backfillProfileDocsFromKV') {
-      // The documents twin of backfillProfileExtrasFromKV: onboarding documents uploaded before plan 027 phase 2 are still
-      // in the old hr_delcargo_store rows (hr_profile_docs_<profileId>) and were never copied into the hr_profile_docs
-      // collection. The app already falls back to the old rows when reading (see core/profileDocs), so nothing is lost
-      // while this has not run; running it just finishes the move.
-      //
-      // The scans are large (base64), so each call copies at most `limit` employees (default 5, at most 20): call it
-      // again until `remaining` is 0 (in a dry run it stops at the same place each time, so it only previews one batch). Idempotent: an employee who already has a row in hr_profile_docs is left alone, and
-      // the old rows are never touched. Pass { dryRun: true } to see what would be copied without writing anything.
-      const dryRun = body.dryRun === true;
-      const limit = Math.min(Math.max(Number(body.limit) || 5, 1), 20);
-      const kvKeys = await pbAdminFetch(`/api/collections/hr_delcargo_store/records?perPage=200&fields=id,key&filter=${encodeURIComponent('key ~ "hr_profile_docs_"')}`);
-      const allProfiles = await pbAdminFetch('/api/collections/hr_profiles/records?perPage=200&fields=id');
-      const profileIds = new Set<string>((allProfiles?.items || []).map((p: PbRow) => p.id));
-      const haveRows = await pbAdminFetch('/api/collections/hr_profile_docs/records?perPage=200&fields=id,profile_id');
-      const alreadyMoved = new Set<string>((haveRows?.items || []).map((r: PbRow) => r.profile_id));
-
-      const pending = (kvKeys?.items || [])
-        .map((r: PbRow) => ({ kvId: r.id as string, profileId: String(r.key || '').replace(/^hr_profile_docs_/, '') }))
-        .filter((r: { profileId: string }) => r.profileId && profileIds.has(r.profileId) && !alreadyMoved.has(r.profileId));
-
-      // Works down the list until `limit` employees have been copied (or previewed); an old row with no documents in it
-      // is skipped and does not count against the limit.
-      const results: Array<PbRow> = [];
-      let copied = 0;
-      let next = 0;
-      for (; next < pending.length && copied < limit; next++) {
-        const { kvId, profileId } = pending[next];
-        const kv = await pbAdminFetch(`/api/collections/hr_delcargo_store/records/${kvId}?fields=value`);
-        const docs = parseLegacyDocs(kv?.value);
-        if (!hasDocs(docs)) { results.push({ profileId, action: 'skipped', reason: 'no documents in the old row' }); continue; }
-        if (!dryRun) await pbAdminFetch('/api/collections/hr_profile_docs/records', { method: 'POST', body: JSON.stringify({ profile_id: profileId, data: docs }) });
-        results.push({ profileId, action: dryRun ? 'would_create' : 'created', fields: Object.keys(docs) });
-        copied++;
-      }
-      return NextResponse.json({ ok: true, dryRun, copied, remaining: pending.length - next, results });
     }
     if (body.action === 'addFieldIfMissing') {
       // Ad-hoc — add one field to an existing collection's schema if it
@@ -945,22 +712,6 @@ export async function POST(request: Request) {
         });
       }
       return NextResponse.json({ ok: true, dryRun, results: { [name]: dryRun ? 'would create' : 'created' } });
-    }
-    if (body.action === 'deleteActivityRows') {
-      // Maintenance helper for the two dot tables ONLY (their delete rule is admin-only on
-      // purpose, so the browser can't wipe them): removes the rows matching `filter`.
-      // Refuses any other collection and refuses an empty filter.
-      const name = body.collection;
-      if (name !== 'hr_activity' && name !== 'hr_activity_seen') {
-        return NextResponse.json({ error: 'Only hr_activity and hr_activity_seen are allowed.' }, { status: 400 });
-      }
-      if (typeof body.filter !== 'string' || !body.filter.trim()) {
-        return NextResponse.json({ error: 'A non-empty filter is required.' }, { status: 400 });
-      }
-      const found = await pbAdminFetch(`/api/collections/${name}/records?perPage=100&fields=id&filter=${encodeURIComponent(body.filter)}`);
-      const ids: string[] = (found?.items || []).map((r: PbRow) => r.id);
-      for (const id of ids) await pbAdminFetch(`/api/collections/${name}/records/${id}`, { method: 'DELETE' });
-      return NextResponse.json({ ok: true, deleted: ids.length });
     }
     if (body.action === 'previewRetention') {
       // READ-ONLY. Reports how many rows each rule in pb_hooks/retention_cleanup.pb.js

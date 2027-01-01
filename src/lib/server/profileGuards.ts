@@ -1,6 +1,7 @@
-// Who may change what on an employee profile. HR can manage employees day to day, but the two powers that decide who may do what, giving a
-// person the HR or Admin role and setting an HR or Admin account's password, belong to Admin only. Without this an HR user could make
-// themselves Admin (and then pay the company) or take over an Admin account by resetting its password.
+// Who may change what on an employee profile. HR can manage employees day to day, but the powers that decide who may do what, giving a
+// person the HR or Admin role and controlling how an HR or Admin account signs in (password, e-mail address, offboarding), belong to Admin
+// only. Without this an HR user could make themselves Admin (and then pay the company), or take over an Admin account by resetting its
+// password or moving its e-mail to an address they control and using Forgot Password.
 export interface GuardSession { email: string; role: string }
 export interface GuardTarget { email?: string; role?: string }
 
@@ -30,8 +31,20 @@ export function canChangeProfile(args: { session: GuardSession; target: GuardTar
     if (isPrivileged(String(updates.role))) return deny('Only an Admin can give the HR or Admin role.');
     if (isPrivileged(target.role)) return deny('Only an Admin can change the role of an HR or Admin account.');
   }
-  if (settingPassword && isPrivileged(target.role) && !sameAccount) return deny('Only an Admin can set the password of an HR or Admin account.');
+  if (isPrivileged(target.role) && !sameAccount) {
+    if (settingPassword) return deny('Only an Admin can set the password of an HR or Admin account.');
+    if (updates && changesEmail(updates, target.email)) return deny('Only an Admin can change the e-mail of an HR or Admin account.');
+    if (updates && ['offboarded', 'offboardDate', 'offboardingStatus'].some(key => key in updates)) {
+      return deny('Only an Admin can offboard or reinstate an HR or Admin account.');
+    }
+  }
   return { ok: true };
+}
+
+/** True when `updates` writes an e-mail address other than the current one. An edit form sends the unchanged address back. */
+export function changesEmail(updates: Record<string, unknown>, current: string | undefined): boolean {
+  if (updates.email === undefined) return false;
+  return String(updates.email).trim().toLowerCase() !== String(current || '').trim().toLowerCase();
 }
 
 /** For a brand-new employee: HR cannot create an HR or Admin account. */

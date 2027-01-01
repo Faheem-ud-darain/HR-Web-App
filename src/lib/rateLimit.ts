@@ -10,6 +10,7 @@
 //
 // Never import this from a 'use client' file — like pbAdmin.ts, it only
 // makes sense running server-side with the admin token.
+import { takeAttempt, returnAttempt, forgetAttempts } from './server/attemptCounter';
 import { NextResponse } from 'next/server';
 import { adminFindByField, adminUpsertByField, rememberAdminUpsertId } from './pbAdmin';
 
@@ -41,6 +42,11 @@ interface RateLimitRecord {
 // runs first — which means an error thrown from in here has no other
 // safety net upstream.
 export async function checkRateLimit(key: string, maxAttempts: number, windowMs: number): Promise<RateLimitResult> {
+  const counted = await takeAttempt(key, windowMs);
+  if (counted) {
+    if (counted.count <= maxAttempts) return { allowed: true };
+    return { allowed: false, retryAfterSeconds: Math.max(1, Math.ceil((counted.windowStart + windowMs - Date.now()) / 1000)) };
+  }
   try {
     const now = Date.now();
     const existing = await adminFindByField(RATE_LIMIT_COLLECTION, 'rate_key', key);
@@ -72,6 +78,7 @@ export async function checkRateLimit(key: string, maxAttempts: number, windowMs:
 // here just means the next login (which already succeeded) leaves a stale
 // counter behind, not a broken login.
 export async function clearRateLimit(key: string): Promise<void> {
+  await forgetAttempts(key);
   try {
     await adminUpsertByField(RATE_LIMIT_COLLECTION, 'rate_key', key, { count: 0, windowStart: Date.now() });
   } catch (err) {
@@ -83,6 +90,7 @@ export async function clearRateLimit(key: string): Promise<void> {
 // count towards a lockout: otherwise a few clicks during a slow spell lock out someone who typed the right password, for 15 minutes.
 // Best-effort and never throws; the counter is not atomic, which is fine for a refund of a single attempt.
 export async function refundRateLimit(key: string): Promise<void> {
+  await returnAttempt(key);
   try {
     const existing = await adminFindByField(RATE_LIMIT_COLLECTION, 'rate_key', key);
     const record = existing?.data as RateLimitRecord | undefined;

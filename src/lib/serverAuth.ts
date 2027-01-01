@@ -79,6 +79,8 @@ function getSecret(): Uint8Array {
 export interface SessionPayload {
   email: string;
   role: 'admin' | 'hr' | 'employee' | 'team_lead';
+  /** When the token was signed, in seconds. Set on verified tokens. */
+  issuedAt?: number;
 }
 
 // 90-day expiry — generous on purpose. Unlike a typical web session cookie,
@@ -109,7 +111,7 @@ export async function verifySessionToken(token: string | null | undefined): Prom
     const role = payload.role;
     if (typeof email !== 'string' || typeof role !== 'string') return null;
     if (!['admin', 'hr', 'employee', 'team_lead'].includes(role)) return null;
-    return { email, role: role as SessionPayload['role'] };
+    return { email, role: role as SessionPayload['role'], issuedAt: payload.iat };
   } catch {
     return null;
   }
@@ -152,7 +154,7 @@ export async function requireSession(request: Request): Promise<SessionPayload |
   const session = await verifySessionToken(auth.slice('Bearer '.length).trim());
   if (!session) return null;
   // The token's role is a copy from sign-in time: use the live one, and refuse accounts that were offboarded or removed since.
-  const role = await currentRole(session.email, session.role);
+  const role = await currentRole(session.email, session.role, Date.now(), session.issuedAt);
   return role ? { email: session.email, role } : null;
 }
 

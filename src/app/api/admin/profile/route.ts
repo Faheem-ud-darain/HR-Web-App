@@ -9,9 +9,10 @@ import {
   adminMergeExtras,
   adminMergeDocs,
   adminGetProfileIdentity,
+  adminFindProfileByEmail,
   pbAdminFetch,
 } from '@/lib/pbAdmin';
-import { canChangeProfile, canCreateWithRole, isPbId } from '@/lib/server/profileGuards';
+import { canChangeProfile, canCreateWithRole, changesEmail, isPbId } from '@/lib/server/profileGuards';
 import { splitProfileUpdate, fromProfileFields } from '@/lib/profileFields';
 import type { PbRow } from '@/lib/pbTypes';
 
@@ -89,16 +90,21 @@ export async function POST(request: Request) {
   if (!isPbId(profileId)) return NextResponse.json({ error: 'Invalid profileId.' }, { status: 400 });
 
   try {
-    // Who may change a role or a password: see lib/server/profileGuards. The target's CURRENT role comes from the database, not the request.
-    // Only looked up when the request touches one of those two things; if it cannot be read, nothing is saved.
-    if (session!.role !== 'admin' && (('role' in updates) || (updates.password !== undefined && updates.password !== null && updates.password !== ''))) {
-      const decision = canChangeProfile({
-        session: { email: session!.email, role: session!.role },
-        target: await adminGetProfileIdentity(profileId),
-        updates,
-        settingPassword: updates.password !== undefined && updates.password !== null && updates.password !== '',
-      });
-      if (!decision.ok) return NextResponse.json({ error: decision.reason }, { status: 403 });
+    // Who may change a role, password, e-mail or offboarding: see lib/server/profileGuards. The target's CURRENT role comes from the
+    // database, not the request. Only looked up when the request touches one of those; if it cannot be read, nothing is saved.
+    const settingPassword = updates.password !== undefined && updates.password !== null && updates.password !== '';
+    const guarded = settingPassword || ['role', 'email', 'offboarded', 'offboardDate', 'offboardingStatus'].some(key => key in updates);
+    if (guarded) {
+      const target = await adminGetProfileIdentity(profileId);
+      if (session!.role !== 'admin') {
+        const decision = canChangeProfile({ session: { email: session!.email, role: session!.role }, target, updates, settingPassword });
+        if (!decision.ok) return NextResponse.json({ error: decision.reason }, { status: 403 });
+      }
+      // Sign-in finds an account by its e-mail, so two accounts must never share one.
+      if (changesEmail(updates, target.email)) {
+        const other = await adminFindProfileByEmail(String(updates.email).trim().toLowerCase());
+        if (other && other.id !== profileId) return NextResponse.json({ error: 'Another account already uses that e-mail address.' }, { status: 409 });
+      }
     }
 
     // `password` is intentionally pulled out of the generic updates object
@@ -132,9 +138,10 @@ export async function POST(request: Request) {
         return NextResponse.json({ error: 'Password must be at least 6 characters.' }, { status: 400 });
       }
       const hashed = await hashPassword(newPassword);
+      // No longer a password the person chose, so they are asked to change it at their next sign-in. Anyone already signed in to the
+      // account is signed out. Written first: if the password write then fails, the worst case is an extra sign-in.
+      await adminMergeExtras(profileId, { mustChangePassword: true, passwordChangedAt: new Date().toISOString() });
       await adminUpdateProfile(profileId, { password: hashed });
-      // No longer a password the person chose, so they are asked to change it at their next sign-in.
-      await adminMergeExtras(profileId, { mustChangePassword: true });
     }
 
     if (Object.keys(overlay).length > 0) {
@@ -199,6 +206,12 @@ export async function PUT(request: Request) {
     }
 
     if (action === 'rejectOnboarding') {
+      if (session!.role !== 'admin') {
+        const target = await adminGetProfileIdentity(profileId);
+        if (['admin', 'hr'].includes(target.role) && target.email.toLowerCase() !== session!.email.toLowerCase()) {
+          return NextResponse.json({ error: 'Only an Admin can send back an HR or Admin account.' }, { status: 403 });
+        }
+      }
       await adminMergeExtras(profileId, {
         approvalStatus: 'rejected',
         approvalReviewedBy: session!.email,
@@ -224,12 +237,12 @@ export async function PUT(request: Request) {
         if (!decision.ok) return NextResponse.json({ error: decision.reason }, { status: 403 });
       }
       const hashed = await hashPassword(body.newPassword);
-      await adminUpdateProfile(profileId, { password: hashed });
       // Same reasoning as approveOnboarding above — an admin-issued
       // password is another temp password by definition, so force a
       // change on next login rather than leaving it as a long-lived
-      // secret only HR knows.
-      await adminMergeExtras(profileId, { mustChangePassword: true });
+      // secret only HR knows. Existing sessions are signed out.
+      await adminMergeExtras(profileId, { mustChangePassword: true, passwordChangedAt: new Date().toISOString() });
+      await adminUpdateProfile(profileId, { password: hashed });
       return NextResponse.json({ ok: true });
     }
 
@@ -276,6 +289,9 @@ export async function PATCH(request: Request) {
 
   try {
     const fields = fromProfileFields(body.profile);
+    if (fields.email && await adminFindProfileByEmail(String(fields.email).trim())) {
+      return NextResponse.json({ error: 'Another account already uses that e-mail address.' }, { status: 409 });
+    }
     // Plan 013 step 1: an explicitly-supplied temp password is honored as
     // before; when none is given, generate a per-account random one rather
     // than falling back to a literal every account in every deployment used

@@ -12,7 +12,7 @@ import { describeChanges, type ChangeRequest } from '../core/onboarding';
 import { OVERLAY_KEYS, PROFILE_DOC_KEYS, fromProfileFields } from '../profileFields';
 import { useQuery } from '@tanstack/react-query';
 import { pb } from '../pocketbase';
-import { getOrCreateDeviceId, getAuthToken, getSessionEmail } from '../session';
+import { getOrCreateDeviceId, getAuthToken, getSessionEmail, replaceAuthToken } from '../session';
 import { API_BASE } from '../apiBase';
 import type { Profile, UserSessionSlot, Screenshot, ProfileSelf } from './types';
 import { pbFilter } from '../pbFilter';
@@ -247,6 +247,9 @@ export async function changeOwnPassword(currentPassword: string, newPassword: st
     const data = await res.json().catch(() => ({}));
     throw new Error(data?.error || 'Current password is incorrect.');
   }
+  // The change signed out every older token, this one included: keep the new one where the old one was.
+  const data = await res.json().catch(() => ({}));
+  if (data?.token) replaceAuthToken(data.token);
 }
 
 async function adminProfileRequest(
