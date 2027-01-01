@@ -92,7 +92,8 @@ async function signInAdmin(): Promise<string> {
 // A path that climbs out of the collection (".." in any form) could aim the superuser token at another PocketBase endpoint such as /api/admins.
 function assertSafePath(path: string): void {
   const beforeQuery = path.split('?')[0];
-  if (/(^|\/)\.\.?(\/|$)|%2e|%2f|%5c|\\/i.test(beforeQuery)) throw new Error(`Refusing PocketBase path: ${beforeQuery}`);
+  // Control characters too: URL parsing drops tabs and newlines, so one inside ".." would get past the check.
+  if (/[\u0000-\u001f]|(^|\/)\.\.?(\/|$)|%2e|%2f|%5c|\\/i.test(beforeQuery)) throw new Error(`Refusing PocketBase path: ${beforeQuery}`);
 }
 
 const RETRYABLE_STATUS = new Set([502, 503, 504]);
@@ -157,8 +158,7 @@ export async function pbAdminFetch(path: string, init?: RequestInit): Promise<Pb
 export async function adminFindProfileByEmail(email: string): Promise<PbJson | null> {
   const clean = email.toLowerCase().trim();
   const encoded = encodeURIComponent(pbFilter('email ~ {:email}', { email: clean }));
-  const list = await pbAdminFetch(`/api/collections/hr_profiles/records?filter=${encoded}&perPage=20`);
-  const items: PbRow[] = list?.items || [];
+  const items = await adminListAll('hr_profiles', `filter=${encoded}`);
   return items.find((p) => (p.email || '').toLowerCase().trim() === clean) || null;
 }
 
@@ -180,9 +180,9 @@ export async function adminGetProfileDocs(profileId: string): Promise<PbRow> {
 }
 
 /** The profile's CURRENT email and role, read from the database (never from the request). Throws if it cannot be read. */
-export async function adminGetProfileIdentity(profileId: string): Promise<{ email: string; role: string }> {
-  const rec = await pbAdminFetch(`/api/collections/hr_profiles/records/${encodeURIComponent(profileId)}?fields=id,email,role`);
-  return { email: String(rec?.email || ''), role: String(rec?.role || '') };
+export async function adminGetProfileIdentity(profileId: string): Promise<{ email: string; role: string; bankName: string; accountNumber: string; iban: string }> {
+  const rec = await pbAdminFetch(`/api/collections/hr_profiles/records/${encodeURIComponent(profileId)}?fields=id,email,role,bank_name,account_number,iban`);
+  return { email: String(rec?.email || ''), role: String(rec?.role || ''), bankName: String(rec?.bank_name || ''), accountNumber: String(rec?.account_number || ''), iban: String(rec?.iban || '') };
 }
 
 export async function adminUpdateProfile(profileId: string, fields: PbRow): Promise<void> {
@@ -194,8 +194,7 @@ export async function adminUpdateProfile(profileId: string, fields: PbRow): Prom
 
 export async function adminListPayrollForEmployee(employeeId: string): Promise<PbRow[]> {
   const encoded = encodeURIComponent(pbFilter('employee_id = {:employeeId}', { employeeId }));
-  const list = await pbAdminFetch(`/api/collections/hr_payroll/records?filter=${encoded}&perPage=50&sort=-created`);
-  return list?.items || [];
+  return adminListAll('hr_payroll', `filter=${encoded}&sort=-created`);
 }
 
 // Deletes every hr_payroll row belonging to one employee — used by
@@ -203,8 +202,14 @@ export async function adminListPayrollForEmployee(employeeId: string): Promise<P
 // pbList+pbDelete pair; now needed here since hr_payroll's PocketBase rules
 // are locked to admins-only, plan 012 Phase 1).
 export async function adminDeletePayrollForEmployee(employeeId: string): Promise<void> {
-  const rows = await adminListPayrollForEmployee(employeeId);
-  await Promise.allSettled(rows.map((r: PbRow) => pbAdminFetch(`/api/collections/hr_payroll/records/${r.id}`, { method: 'DELETE' })));
+  await adminDeleteRows('hr_payroll', await adminListPayrollForEmployee(employeeId));
+}
+
+/** Deletes each row. A row that is already gone counts as deleted; any other failure is thrown, so success is never reported over data left behind. */
+async function adminDeleteRows(collection: string, rows: PbRow[]): Promise<void> {
+  const results = await Promise.allSettled(rows.map((r: PbRow) => pbAdminFetch(`/api/collections/${collection}/records/${r.id}`, { method: 'DELETE' })));
+  const failed = results.filter(r => r.status === 'rejected' && !/ 404 /.test(String((r as PromiseRejectedResult).reason?.message))).length;
+  if (failed) throw new Error(`${failed} of ${rows.length} ${collection} rows could not be deleted.`);
 }
 
 // Upsert into the hr_delcargo_store KV collection — mirrors setKvRecord in
@@ -273,8 +278,8 @@ export async function adminListAllProfiles(): Promise<PbRow[]> {
 }
 
 export async function adminListAllPayroll(): Promise<PbRow[]> {
-  const list = await pbAdminFetch(`/api/collections/hr_payroll/records?perPage=500&sort=-created`);
-  return list?.items || [];
+  // One row per person per month, so this outgrows a single page: read them all, or the oldest months silently disappear.
+  return adminListAll('hr_payroll', 'sort=-created', 20);
 }
 
 // ── hr_screenshots (added as part of the PocketBase public-access audit,
@@ -527,8 +532,7 @@ export async function adminDeleteByField(collection: string, field: string, valu
 // via src/app/api/admin/careers/applications, same requireSession()
 // pattern as everything else in this file.
 export async function adminListCareerApplications(): Promise<PbRow[]> {
-  const list = await pbAdminFetch(`/api/collections/hr_career_applications/records?perPage=500&sort=-created`);
-  return list?.items || [];
+  return adminListAll('hr_career_applications', 'sort=-created');
 }
 
 // Anti-spam guard, same (position, email) pair check the old public client
@@ -567,18 +571,18 @@ export async function adminUpdateCareerApplicationStatus(id: string, status: str
 // PocketBase's `=` filter is case-sensitive.
 export async function adminListCareerApplicationsForEmail(email: string): Promise<PbRow[]> {
   const encoded = encodeURIComponent(pbFilter('applicant_email ~ {:email}', { email }));
-  const list = await pbAdminFetch(`/api/collections/hr_career_applications/records?filter=${encoded}&sort=-created`);
+  const rows = await adminListAll('hr_career_applications', `filter=${encoded}&sort=-created`);
   const wanted = email.trim().toLowerCase();
-  return (list?.items || []).filter((r: PbRow) => (r.applicant_email || '').toLowerCase() === wanted);
+  return rows.filter((r: PbRow) => (r.applicant_email || '').toLowerCase() === wanted);
 }
 
 // Purge every application submitted under one email — used only by
 // hrActions.deleteEmployee's permanent-delete flow (an ex-employee who
 // once applied through the public Careers form under their own address,
-// before being hired). Best-effort per row, same as adminDeleteRecords.
+// before being hired). Throws if any of them could not be deleted.
 export async function adminDeleteCareerApplicationsForEmail(email: string): Promise<void> {
   const rows = await adminListCareerApplicationsForEmail(email);
-  await Promise.allSettled(rows.map((r: PbRow) => pbAdminFetch(`/api/collections/hr_career_applications/records/${r.id}`, { method: 'DELETE' })));
+  await adminDeleteRows('hr_career_applications', rows);
 }
 
 // Employee's own absence/deduction records (hr_absence_records) — for the
@@ -588,7 +592,7 @@ export async function adminDeleteCareerApplicationsForEmail(email: string): Prom
 // case-sensitive and emails have drifted in casing before.
 export async function adminListAbsenceRecordsForEmail(email: string): Promise<PbRow[]> {
   const encoded = encodeURIComponent(pbFilter('employeeEmail ~ {:email} && deleted = false', { email }));
-  const list = await pbAdminFetch(`/api/collections/hr_absence_records/records?filter=${encoded}&perPage=200&sort=-date`);
+  const rows = await adminListAll('hr_absence_records', `filter=${encoded}&sort=-date`);
   const wanted = email.toLowerCase();
-  return (list?.items || []).filter((r: PbRow) => (r.employeeEmail || '').toLowerCase() === wanted);
+  return rows.filter((r: PbRow) => (r.employeeEmail || '').toLowerCase() === wanted);
 }

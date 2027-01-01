@@ -13,6 +13,8 @@ import {
   pbAdminFetch,
 } from '@/lib/pbAdmin';
 import { canChangeProfile, canCreateWithRole, changesEmail, isPbId } from '@/lib/server/profileGuards';
+import { recordPasswordChange } from '@/lib/server/passwordChanges';
+import { sanitizeForWrite } from '@/lib/sanitize';
 import { splitProfileUpdate, fromProfileFields } from '@/lib/profileFields';
 import type { PbRow } from '@/lib/pbTypes';
 
@@ -60,6 +62,8 @@ function generateTempPassword(): string {
   return out;
 }
 
+const cleanEmailValue = (value: unknown) => sanitizeForWrite({ email: String(value ?? '') }).email.trim().toLowerCase();
+
 async function requireHrOrAdmin(request: Request) {
   const session = await requireSession(request);
   if (!session) return { session: null, error: NextResponse.json({ error: 'Not authenticated.' }, { status: 401 }) };
@@ -90,10 +94,12 @@ export async function POST(request: Request) {
   if (!isPbId(profileId)) return NextResponse.json({ error: 'Invalid profileId.' }, { status: 400 });
 
   try {
-    // Who may change a role, password, e-mail or offboarding: see lib/server/profileGuards. The target's CURRENT role comes from the
+    // Who may change a role, password, e-mail, offboarding or bank details: see lib/server/profileGuards. The target's CURRENT role comes from the
     // database, not the request. Only looked up when the request touches one of those; if it cannot be read, nothing is saved.
+    // Check the address exactly as it will be stored: the database layer strips hidden characters on the way in.
+    if (updates.email !== undefined) updates.email = cleanEmailValue(updates.email);
     const settingPassword = updates.password !== undefined && updates.password !== null && updates.password !== '';
-    const guarded = settingPassword || ['role', 'email', 'offboarded', 'offboardDate', 'offboardingStatus'].some(key => key in updates);
+    const guarded = settingPassword || ['role', 'email', 'offboarded', 'offboardDate', 'offboardingStatus', 'bankName', 'accountNumber', 'iban'].some(key => key in updates);
     if (guarded) {
       const target = await adminGetProfileIdentity(profileId);
       if (session!.role !== 'admin') {
@@ -102,7 +108,7 @@ export async function POST(request: Request) {
       }
       // Sign-in finds an account by its e-mail, so two accounts must never share one.
       if (changesEmail(updates, target.email)) {
-        const other = await adminFindProfileByEmail(String(updates.email).trim().toLowerCase());
+        const other = await adminFindProfileByEmail(String(updates.email));
         if (other && other.id !== profileId) return NextResponse.json({ error: 'Another account already uses that e-mail address.' }, { status: 409 });
       }
     }
@@ -140,8 +146,9 @@ export async function POST(request: Request) {
       const hashed = await hashPassword(newPassword);
       // No longer a password the person chose, so they are asked to change it at their next sign-in. Anyone already signed in to the
       // account is signed out. Written first: if the password write then fails, the worst case is an extra sign-in.
-      await adminMergeExtras(profileId, { mustChangePassword: true, passwordChangedAt: new Date().toISOString() });
+      await recordPasswordChange(profileId, { mustChangePassword: true });
       await adminUpdateProfile(profileId, { password: hashed });
+      await recordPasswordChange(profileId);
     }
 
     if (Object.keys(overlay).length > 0) {
@@ -241,8 +248,9 @@ export async function PUT(request: Request) {
       // password is another temp password by definition, so force a
       // change on next login rather than leaving it as a long-lived
       // secret only HR knows. Existing sessions are signed out.
-      await adminMergeExtras(profileId, { mustChangePassword: true, passwordChangedAt: new Date().toISOString() });
+      await recordPasswordChange(profileId, { mustChangePassword: true });
       await adminUpdateProfile(profileId, { password: hashed });
+      await recordPasswordChange(profileId);
       return NextResponse.json({ ok: true });
     }
 
@@ -289,7 +297,8 @@ export async function PATCH(request: Request) {
 
   try {
     const fields = fromProfileFields(body.profile);
-    if (fields.email && await adminFindProfileByEmail(String(fields.email).trim())) {
+    if (fields.email !== undefined) fields.email = cleanEmailValue(fields.email);
+    if (fields.email && await adminFindProfileByEmail(String(fields.email))) {
       return NextResponse.json({ error: 'Another account already uses that e-mail address.' }, { status: 409 });
     }
     // Plan 013 step 1: an explicitly-supplied temp password is honored as

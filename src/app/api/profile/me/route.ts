@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { requireSession, verifyPassword, hashPassword, signSessionToken } from '@/lib/serverAuth';
 import type { PbRow } from '@/lib/pbTypes';
+import { recordPasswordChange } from '@/lib/server/passwordChanges';
 import { classifySelfProfilePatch } from '@/lib/profileSelfFields';
 import { cleanLayout } from '@/lib/core/dashboardLayout';
 import { DOCS_BUDGET_BYTES, cleanChangeRequests, docSizesByItem, missingResubmissions, overBudgetMessage, storedDocsBytes } from '@/lib/core/onboarding';
@@ -133,8 +134,9 @@ export async function PATCH(request: Request) {
       }
       const hashed = await hashPassword(body.newPassword);
       // Signs out every session opened with the old password; this one gets a fresh token below.
-      await adminMergeExtras(profile.id, { passwordChangedAt: new Date().toISOString() });
+      await recordPasswordChange(profile.id);
       await adminUpdateProfile(profile.id, { password: hashed });
+      await recordPasswordChange(profile.id);
       // Plan 013 step 2: a successful self-service password change is
       // exactly the event mustChangePassword (set on onboarding approval
       // or an admin-triggered reset — see admin/profile/route.ts) exists

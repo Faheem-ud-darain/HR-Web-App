@@ -216,7 +216,7 @@ export function EmployeeActivityInsights({ employeeEmail, timesheets }: Employee
                 <TBody>
                   {days.map(d => (
                     <tr key={d.date} className={`hover:bg-slate-50/50 transition-colors cursor-pointer ${d.date === selectedDay ? 'bg-orange-50/60' : ''}`} onClick={() => setSelectedDay(d.date)}>
-                      <Td className="font-bold text-slate-800">{d.label}</Td>
+                      <Td className="font-bold text-slate-800"><button type="button" aria-pressed={d.date === selectedDay} className="cursor-pointer text-left font-bold">{d.label}</button></Td>
                       <Td align="right" className="font-semibold text-emerald-700">{secondsToHM(d.activeSeconds)}</Td>
                       <Td align="right" className="font-semibold text-amber-700">{secondsToHM(d.inactiveSeconds)}</Td>
                       <Td align="right" className="text-slate-500">{d.logs.length}</Td>
@@ -238,6 +238,11 @@ export function EmployeeActivityInsights({ employeeEmail, timesheets }: Employee
                       className="relative w-full max-w-[36px] flex flex-col items-center justify-end cursor-pointer"
                       style={{ height: totalPx }}
                       onClick={() => setSelectedDay(d.date)}
+                      role="button"
+                      tabIndex={0}
+                      aria-label={`Show ${d.label}`}
+                      aria-pressed={isSelected}
+                      onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSelectedDay(d.date); } }}
                       onMouseEnter={() => setHoverIdx(idx)}
                       onMouseLeave={() => setHoverIdx(null)}
                     >

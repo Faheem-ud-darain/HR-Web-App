@@ -1,6 +1,6 @@
+import { timeoutSignal } from '@/lib/fetchRetry';
 import { adminUpsertByField } from '@/lib/pbAdmin';
 import { verifyGoogleLinkState } from '@/lib/serverAuth';
-import { errMsg } from '@/lib/errors';
 import { popupResponse } from '@/lib/googlePopup';
 
 const GOOGLE_INTEGRATION_COLLECTION = 'hr_google_integrations';
@@ -33,6 +33,7 @@ export async function GET(request: Request) {
     // 1. Exchange auth code for tokens
     const tokenRes = await fetch('https://oauth2.googleapis.com/token', {
       method: 'POST',
+      signal: timeoutSignal(15000),
       headers: { 'content-type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({
         code,
@@ -51,6 +52,7 @@ export async function GET(request: Request) {
     // 2. Fetch user profile from Google
     const userRes = await fetch('https://www.googleapis.com/oauth2/v2/userinfo', {
       headers: { Authorization: `Bearer ${tokenData.access_token}` },
+      signal: timeoutSignal(15000),
     });
     const userData = await userRes.json();
 
@@ -87,6 +89,7 @@ export async function GET(request: Request) {
 
     return popupResponse({ type: 'GOOGLE_AUTH_SUCCESS', email: String(userData.email || '') });
   } catch (err) {
-    return popupResponse({ type: 'GOOGLE_AUTH_ERROR', error: errMsg(err) });
+    console.error('[google/callback] error:', err);
+    return popupResponse({ type: 'GOOGLE_AUTH_ERROR', error: 'Could not link the Google account. Please try again.' });
   }
 }

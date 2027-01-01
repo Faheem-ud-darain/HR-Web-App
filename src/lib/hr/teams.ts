@@ -14,7 +14,7 @@ import { pb } from '../pocketbase';
 import type {
   Warehouse, Profile, Team, Message, TeamDocument,
 } from './types';
-import { pbList, pbListStrict, pbCreate, pbUpdate, pbDelete, pbGetIdSetMap, pbMarkIdsInField, HR_ADMIN_LINE_TEAM_ID, type ReadScope } from './shared';
+import { pbListStrict, pbCreate, pbUpdate, pbDelete, pbGetIdSetMap, pbMarkIdsInField, HR_ADMIN_LINE_TEAM_ID, type ReadScope } from './shared';
 import { hrActions, buildNotificationLink, updateProfileAdmin } from '../hrData';
 import { pbFilter } from '../pbFilter';
 import { POLL_MS, POLL_OPTIONS } from './polling';
@@ -83,11 +83,11 @@ export async function fetchWarehousesStrict(): Promise<Warehouse[]> {
 }
 
 export function useWarehouses(options: { enabled?: boolean } = {}) {
-  return useQuery({ enabled: options.enabled ?? true, queryKey: ['hr_warehouses'], staleTime: 5 * 60 * 1000, queryFn: async () => (await pbList('hr_warehouses')).map(toWarehouse) });
+  return useQuery({ enabled: options.enabled ?? true, queryKey: ['hr_warehouses'], staleTime: 5 * 60 * 1000, queryFn: async () => (await pbListStrict('hr_warehouses')).map(toWarehouse) });
 }
 
 export function useTeams() {
-  return useQuery({ queryKey: ['hr_teams'], staleTime: 5 * 60 * 1000, queryFn: async () => (await pbList('hr_teams', { sort: 'name' })).map(toTeam) });
+  return useQuery({ queryKey: ['hr_teams'], staleTime: 5 * 60 * 1000, queryFn: async () => (await pbListStrict('hr_teams', { sort: 'name' })).map(toTeam) });
 }
 
 export function useMessages(teamId: string | null | undefined, limit: number = 50) {
@@ -139,7 +139,7 @@ export function useTeamDocuments(teamId: string | null | undefined) {
     queryKey: ['hr_team_documents', teamId],
     queryFn: async () => {
       if (!teamId) return [];
-      const rows = await pbList('hr_team_documents', { filter: pbFilter('team_id = {:teamId}', { teamId }), sort: '-created' });
+      const rows = await pbListStrict('hr_team_documents', { filter: pbFilter('team_id = {:teamId}', { teamId }), sort: '-created' });
       return rows.map(toTeamDocument);
     },
     enabled: !!teamId,

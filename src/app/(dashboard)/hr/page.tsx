@@ -23,8 +23,8 @@ export default function HRDashboard() {
   const router = useRouter();
 
   // Data
-  const { data: employees = [], isLoading: isEmployeesLoading } = useProfiles();
-  const { data: leaves = [], isLoading: isLeavesLoading } = useLeaves();
+  const { data: employees = [], isLoading: isEmployeesLoading, isLoadingError: employeesFailed } = useProfiles();
+  const { data: leaves = [], isLoading: isLeavesLoading, isLoadingError: leavesFailed } = useLeaves();
   const { data: tasks = [], refetch: refetchTasks } = useTasks();
   const { data: timesheets = [], isLoading: isTimesheetsLoading } = useTimesheets({ days: 10 });
 
@@ -61,8 +61,8 @@ export default function HRDashboard() {
       <StaffDashboardHeader title="HR Dashboard" subtitle="Overview, scheduling calendar, and team operations." onMeet={() => setIsScheduleMeetOpen(true)} onAnnounce={() => setIsAnnounceOpen(true)} onTask={() => setIsTaskOpen(true)} />
 
       <DashboardGrid cards={[
-        { id: 'employees', title: 'Total Employees', sizes: ['s', 'm'], size: 's', content: <StatCard label="Total Employees" value={isEmployeesLoading ? '—' : employees.length} size="xl" chip={{ icon: Users, tone: 'indigo' }} onClick={() => router.push('/hr/teams')} /> },
-        { id: 'pending-leaves-count', title: 'Pending Leaves', sizes: ['s', 'm'], size: 's', tone: 'orange', content: <StatCard label="Pending Leaves" value={isLeavesLoading ? '—' : pendingLeaves} size="xl" chip={{ icon: Clock, tone: 'amber' }} onClick={() => router.push('/hr/leaves')} /> },
+        { id: 'employees', title: 'Total Employees', sizes: ['s', 'm'], size: 's', content: <StatCard label="Total Employees" value={isEmployeesLoading || employeesFailed ? '—' : employees.length} size="xl" chip={{ icon: Users, tone: 'indigo' }} onClick={() => router.push('/hr/teams')} /> },
+        { id: 'pending-leaves-count', title: 'Pending Leaves', sizes: ['s', 'm'], size: 's', tone: 'orange', content: <StatCard label="Pending Leaves" value={isLeavesLoading || leavesFailed ? '—' : pendingLeaves} size="xl" chip={{ icon: Clock, tone: 'amber' }} onClick={() => router.push('/hr/leaves')} /> },
         { id: 'avg-hours', title: 'Average Hours Worked', sizes: ['s', 'm'], size: 's', content: <AvgHoursWorkedCard employees={employees} timesheets={timesheets} viewerRole="hr" /> },
         { id: 'active-now', title: 'Active Employees', sizes: ['s', 'm'], size: 's', tone: 'ink', content: <ActiveEmployeesCard employees={employees} timesheets={timesheets} viewerRole="hr" /> },
         { id: 'leave-requests', title: 'Pending Leave Requests', sizes: ['l', 'xl'], size: 'l', content: (
@@ -78,7 +78,8 @@ export default function HRDashboard() {
                   <Badge variant="warning">Pending</Badge>
                 </div>
               ))}
-              {!isLeavesLoading && pendingLeaves === 0 && <EmptyState py={6} size="xs">No pending leave requests.</EmptyState>}
+              {leavesFailed && <EmptyState py={6} size="xs">Could not load leave requests.</EmptyState>}
+              {!isLeavesLoading && !leavesFailed && pendingLeaves === 0 && <EmptyState py={6} size="xs">No pending leave requests.</EmptyState>}
             </div>
           </SectionCard>
         ) },

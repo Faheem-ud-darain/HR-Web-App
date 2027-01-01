@@ -79,7 +79,7 @@ function getSecret(): Uint8Array {
 export interface SessionPayload {
   email: string;
   role: 'admin' | 'hr' | 'employee' | 'team_lead';
-  /** When the token was signed, in seconds. Set on verified tokens. */
+  /** When the sign-in behind the token began, in milliseconds. Set on verified tokens. */
   issuedAt?: number;
 }
 
@@ -90,8 +90,9 @@ export interface SessionPayload {
 // hard backstop, not the primary mechanism for "stay signed in" vs not.
 const SESSION_TTL_SECONDS = 90 * 24 * 60 * 60;
 
-export async function signSessionToken(payload: SessionPayload): Promise<string> {
-  return new SignJWT({ email: payload.email, role: payload.role })
+// `at` is when the sign-in request began, BEFORE the password was read: a password changed while it was being checked then ends the session.
+export async function signSessionToken(payload: SessionPayload, at: number = Date.now()): Promise<string> {
+  return new SignJWT({ email: payload.email, role: payload.role, at })
     .setProtectedHeader({ alg: 'HS256' })
     .setIssuedAt()
     .setExpirationTime(Math.floor(Date.now() / 1000) + SESSION_TTL_SECONDS)
@@ -111,7 +112,7 @@ export async function verifySessionToken(token: string | null | undefined): Prom
     const role = payload.role;
     if (typeof email !== 'string' || typeof role !== 'string') return null;
     if (!['admin', 'hr', 'employee', 'team_lead'].includes(role)) return null;
-    return { email, role: role as SessionPayload['role'], issuedAt: payload.iat };
+    return { email, role: role as SessionPayload['role'], issuedAt: typeof payload.at === 'number' ? payload.at : (payload.iat ?? 0) * 1000 };
   } catch {
     return null;
   }

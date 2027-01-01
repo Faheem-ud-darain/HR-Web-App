@@ -5,7 +5,7 @@
 'use client';
 import { useQuery } from '@tanstack/react-query';
 import type { Task } from './types';
-import { pbList, pbListByEmailField, pbCreate, pbUpdate, pbDelete } from './shared';
+import { pbListStrict, pbListByEmailField, pbCreate, pbUpdate, pbDelete } from './shared';
 import { hrActions, buildNotificationLink } from '../hrData';
 import { pbFilter } from '../pbFilter';
 import type { PbRow } from '@/lib/pbTypes';
@@ -34,7 +34,7 @@ export function useTasks(options: { enabled?: boolean } & TaskQuery = {}) {
   return useQuery({
     enabled: options.enabled ?? true,
     queryKey: ['hr_tasks', days],
-    queryFn: async () => (await pbList('hr_tasks', { sort: '-created', filter: openOrRecentFilter(days), fields: TASK_FIELDS })).map(toTask),
+    queryFn: async () => (await pbListStrict('hr_tasks', { sort: '-created', filter: openOrRecentFilter(days), fields: TASK_FIELDS })).map(toTask),
   });
 }
 // Scoped variant for an employee's OWN dashboard — useTasks() above fetches

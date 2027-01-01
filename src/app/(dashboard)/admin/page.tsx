@@ -26,8 +26,8 @@ import { useAttendanceSweep } from '@/hooks/useAttendanceSweep';
 
 export default function AdminDashboard() {
   const router = useRouter();
-  const { data: employees = [], isLoading: isEmployeesLoading } = useProfiles();
-  const { data: leaves = [], isLoading: isLeavesLoading, refetch: refetchLeaves } = useLeaves();
+  const { data: employees = [], isLoading: isEmployeesLoading, isLoadingError: employeesFailed } = useProfiles();
+  const { data: leaves = [], isLoading: isLeavesLoading, isLoadingError: leavesFailed, refetch: refetchLeaves } = useLeaves();
   const { data: tasks = [], refetch: refetchTasks } = useTasks();
   const { data: timesheets = [], isLoading: isTimesheetsLoading } = useTimesheets({ days: 10 });
 
@@ -89,8 +89,8 @@ export default function AdminDashboard() {
 
       <DashboardGrid cards={[
         { id: 'payroll', title: 'Monthly Payroll', sizes: ['s', 'm'], size: 's', tone: 'ink', content: <StatCard label="Monthly Payroll" value={payrollKnown ? formatMoney(totalPayrollUSD, 'USA') : '—'} size="md" sub={payrollKnown ? formatMoney(totalPayrollPKR, 'Pakistan') : (payrollFailed ? 'Could not load' : 'Loading…')} chip={{ icon: DollarSign, tone: 'emerald' }} /> },
-        { id: 'employees', title: 'Total Employees', sizes: ['s', 'm'], size: 's', content: <StatCard label="Total Employees" value={isEmployeesLoading ? '—' : employees.length} size="xl" chip={{ icon: Users, tone: 'indigo' }} onClick={() => router.push('/hr/teams')} /> },
-        { id: 'awaiting-ceo', title: 'Awaiting CEO Approval', sizes: ['s', 'm'], size: 's', tone: 'orange', content: <StatCard label="Awaiting CEO Approval" value={isLeavesLoading ? '—' : hrApprovedLeaves.length} size="xl" chip={{ icon: Clock, tone: 'amber' }} onClick={() => router.push('/admin/leaves')} /> },
+        { id: 'employees', title: 'Total Employees', sizes: ['s', 'm'], size: 's', content: <StatCard label="Total Employees" value={isEmployeesLoading || employeesFailed ? '—' : employees.length} size="xl" chip={{ icon: Users, tone: 'indigo' }} onClick={() => router.push('/hr/teams')} /> },
+        { id: 'awaiting-ceo', title: 'Awaiting CEO Approval', sizes: ['s', 'm'], size: 's', tone: 'orange', content: <StatCard label="Awaiting CEO Approval" value={isLeavesLoading || leavesFailed ? '—' : hrApprovedLeaves.length} size="xl" chip={{ icon: Clock, tone: 'amber' }} onClick={() => router.push('/admin/leaves')} /> },
         { id: 'avg-hours', title: 'Average Hours Worked', sizes: ['s', 'm'], size: 's', content: <AvgHoursWorkedCard employees={employees} timesheets={timesheets} viewerRole="admin" /> },
         // The one thing here that needs the CEO to act, so it sits right under the numbers.
         { id: 'approvals', title: 'Pending CEO Approval', sizes: ['l', 'xl'], size: 'xl', content: (
@@ -130,7 +130,7 @@ export default function AdminDashboard() {
                     </Td>
                   </Tr>
                 ))}
-                {hrApprovedLeaves.length === 0 && (
+                {hrApprovedLeaves.length === 0 && !leavesFailed && (
                   <Tr>
                     <EmptyState as="td" colSpan={5} py={12} size="sm">
                       No pending approvals — all leaves are processed.

@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { requireSession } from '@/lib/serverAuth';
 import { pbAdminFetch } from '@/lib/pbAdmin';
-import { getClientIp } from '@/lib/rateLimit';
+import { getClientIp, checkRateLimit, tooManyRequests } from '@/lib/rateLimit';
 import { buildAuditEntry } from '@/lib/core/communicationAudit';
 
 export const runtime = 'edge';
@@ -15,6 +15,9 @@ export const runtime = 'edge';
 export async function POST(request: Request) {
   const session = await requireSession(request);
   if (!session) return NextResponse.json({ error: 'Not authenticated.' }, { status: 401 });
+  // The trail is append-only, so nothing could clean up a flood: far above what anyone sends by hand.
+  const limit = await checkRateLimit(`audit_${session.email.toLowerCase()}`, 300, 10 * 60 * 1000);
+  if (!limit.allowed) return tooManyRequests(limit.retryAfterSeconds);
   const body = await request.json().catch(() => ({}));
   const built = buildAuditEntry(body, {
     email: session.email, role: session.role, ip: getClientIp(request), country: request.headers.get('cf-ipcountry'),

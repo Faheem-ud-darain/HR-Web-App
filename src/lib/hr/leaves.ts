@@ -8,7 +8,7 @@ import { useQuery } from '@tanstack/react-query';
 import { pb } from '../pocketbase';
 import type { LeaveApplication } from './types';
 import { hrActions } from '../hrData';
-import { pbList, pbListStrict, pbCreate, pbUpdate, pbDelete } from './shared';
+import { pbListStrict, pbCreate, pbUpdate, pbDelete } from './shared';
 import { pbFilter } from '../pbFilter';
 import { daysAgoNYDateString } from '../timezone';
 import { toLeave } from '../core/payrollMappers';
@@ -47,11 +47,11 @@ export async function fetchLeaves(q: LeaveQuery = {}): Promise<LeaveApplication[
     // `~` is a case-insensitive "contains" match, so differently-cased or space-padded names still come
     // back; the exact comparison below drops longer names that merely contain this one.
     const wanted = q.employeeName.trim();
-    const rows = await pbList('hr_leaves', { filter: pbFilter('employee_name ~ {:name}', { name: wanted }), fields: LEAVE_FIELDS });
+    const rows = await pbListStrict('hr_leaves', { filter: pbFilter('employee_name ~ {:name}', { name: wanted }), fields: LEAVE_FIELDS });
     return rows.filter(r => sameEmployeeName(r.employee_name, wanted)).map(toLeave);
   }
   const days = q.windowDays ?? DEFAULT_LEAVE_WINDOW_DAYS;
-  if (days <= 0) return (await pbList('hr_leaves', { fields: LEAVE_FIELDS })).map(toLeave);
+  if (days <= 0) return (await pbListStrict('hr_leaves', { fields: LEAVE_FIELDS })).map(toLeave);
   // Rows with an empty end_date are legacy (not yet backfilled) — keep them so
   // nothing silently disappears before the migration has run.
   const filter = pbFilter(
@@ -63,7 +63,7 @@ export async function fetchLeaves(q: LeaveQuery = {}): Promise<LeaveApplication[
   } catch {
     // The start_date/end_date columns don't exist yet (migration not run) —
     // fall back to the old behaviour rather than breaking every leaves screen.
-    return (await pbList('hr_leaves', { fields: LEAVE_FIELDS })).map(toLeave);
+    return (await pbListStrict('hr_leaves', { fields: LEAVE_FIELDS })).map(toLeave);
   }
 }
 

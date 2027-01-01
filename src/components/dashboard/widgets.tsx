@@ -13,7 +13,7 @@ const SHOWN = 50;
 
 export function OpenTicketsStat({ root }: { root: '/hr' | '/admin' }) {
   const router = useRouter();
-  const { data, isError } = useTickets(SHOWN, 'open', { strict: true });
+  const { data, isError } = useTickets(SHOWN, 'open');
   const count = data?.length ?? 0;
   return <StatCard label="Open Tickets" value={!data || isError ? '—' : count >= SHOWN ? `${SHOWN}+` : count} size="xl" chip={{ icon: QuestionIcon, tone: 'orange' }} onClick={() => router.push(`${root}/tickets`)} />;
 }

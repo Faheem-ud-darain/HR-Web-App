@@ -27,6 +27,7 @@ export const runtime = 'edge';
 // used as the Authorization: Bearer header for the new protected routes
 // (currently just /api/payroll/me).
 export async function POST(request: Request) {
+  const startedAt = Date.now();
   let body: { email?: string; password?: string };
   try {
     body = await request.json();
@@ -79,7 +80,7 @@ export async function POST(request: Request) {
     if (superEmail && superHash && superTarget && email === superEmail) {
       const ok = await verifyPassword(password, superHash);
       if (!ok) return NextResponse.json({ error: 'Invalid email or password.' }, { status: 401 });
-      const token = await signSessionToken({ email: superTarget, role: 'admin' });
+      const token = await signSessionToken({ email: superTarget, role: 'admin' }, startedAt);
       await clearRateLimit(rateLimitKey);
       return NextResponse.json({ role: 'admin', email: superTarget, token });
     }
@@ -89,7 +90,7 @@ export async function POST(request: Request) {
     if (hrEmail && hrHash && email === hrEmail) {
       const ok = await verifyPassword(password, hrHash);
       if (!ok) return NextResponse.json({ error: 'Invalid email or password.' }, { status: 401 });
-      const token = await signSessionToken({ email: hrEmail, role: 'hr' });
+      const token = await signSessionToken({ email: hrEmail, role: 'hr' }, startedAt);
       await clearRateLimit(rateLimitKey);
       return NextResponse.json({ role: 'hr', email: hrEmail, token });
     }
@@ -161,7 +162,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Account role is not configured correctly. Contact HR.' }, { status: 403 });
     }
 
-    const token = await signSessionToken({ email: profile.email, role });
+    const token = await signSessionToken({ email: profile.email, role }, startedAt);
     await clearRateLimit(rateLimitKey);
     return NextResponse.json({ role, email: profile.email, token });
   } catch (err) {

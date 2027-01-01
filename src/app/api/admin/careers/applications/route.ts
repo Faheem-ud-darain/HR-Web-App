@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { requireSession } from '@/lib/serverAuth';
+import { isPbId } from '@/lib/server/profileGuards';
 import { adminListCareerApplications, adminUpdateCareerApplicationStatus, adminListCareerApplicationsForEmail, adminDeleteCareerApplicationsForEmail } from '@/lib/pbAdmin';
 import type { PbRow } from '@/lib/pbTypes';
 
@@ -60,7 +61,7 @@ export async function POST(request: Request) {
   const id = typeof body?.id === 'string' ? body.id : '';
   const status = typeof body?.status === 'string' ? body.status : '';
   const validStatuses = ['pending', 'reviewed', 'shortlisted', 'rejected', 'hired'];
-  if (!id || !validStatuses.includes(status)) {
+  if (!isPbId(id) || !validStatuses.includes(status)) {
     return NextResponse.json({ error: 'id and a valid status are required.' }, { status: 400 });
   }
 

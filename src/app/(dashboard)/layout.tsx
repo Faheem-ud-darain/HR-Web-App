@@ -5,6 +5,7 @@ import React, { useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Sidebar } from '@/components/layout/Sidebar';
 import { TopNav } from '@/components/layout/TopNav';
+import { LoadErrorBanner } from '@/components/layout/LoadErrorBanner';
 import { useRouter, usePathname } from 'next/navigation';
 import { Profile, useProfiles, useMyProfile } from '@/lib/hrData';
 import { getSessionEmail, getSessionRole, getAuthToken, clearSession, hydrateSessionFromNativeStorage, isValidRole, dashboardSectionForRole, SessionRole } from '@/lib/session';
@@ -295,6 +296,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           is a second, explicit guard against the same failure mode. */}
       <div className="flex flex-col flex-1 w-full min-w-0 overflow-hidden overflow-x-hidden">
         <TopNav />
+        <LoadErrorBanner />
         <main className={`flex-1 w-full min-w-0 overflow-x-hidden bg-app rounded-t-2xl ${
           chatScreen
             ? 'overflow-hidden flex flex-col p-0 max-md:rounded-none md:px-6 lg:px-8 2xl:px-12 md:py-8'

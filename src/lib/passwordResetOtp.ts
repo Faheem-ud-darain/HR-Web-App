@@ -18,11 +18,11 @@
 // hr_rate_limits, the latter shared with src/lib/rateLimit.ts's login rate
 // limiting).
 
-import { pbAdminFetch, adminFindByField, adminUpsertByField, adminDeleteByField, adminMergeExtras } from './pbAdmin';
+import { pbAdminFetch, adminFindByField, adminUpsertByField, adminDeleteByField, adminFindProfileByEmail } from './pbAdmin';
+import { recordPasswordChange } from './server/passwordChanges';
 import { checkRateLimit, clearRateLimit, refundRateLimit } from './rateLimit';
 import { hashPassword } from './serverAuth';
-import { pbFilter } from '@/lib/pbFilter';
-import type { PbRow, PbJson } from '@/lib/pbTypes';
+import type { PbJson } from '@/lib/pbTypes';
 
 const OTP_COLLECTION = 'hr_password_reset_otps';
 const RATE_LIMIT_COLLECTION = 'hr_rate_limits';
@@ -81,22 +81,8 @@ async function setRlRecord(rlKey: string, value: PbJson): Promise<void> {
   await adminUpsertByField(RATE_LIMIT_COLLECTION, 'rate_key', rlKey, value);
 }
 
-// Same case-insensitivity fix as adminFindProfileByEmail in pbAdmin.ts: an
-// exact `email = "<lowercased>"` filter silently misses any profile whose
-// email was ever saved with mixed case (e.g. "Faheem@delcargo.us"), because
-// PocketBase's "=" filter is a plain case-sensitive SQLite comparison. That
-// silently broke the Forgot Password flow for any such account — the OTP
-// request would look up zero profiles and (correctly, to avoid leaking
-// which emails exist) respond as if it succeeded, so no code ever arrived
-// and there was no visible error to explain why. Fixed by fetching
-// candidates with "~" (case-insensitive contains) and resolving to the
-// exact address in JS.
 export async function findProfileByEmail(email: string): Promise<{ id: string; email: string; fullName: string } | null> {
-  const clean = email.toLowerCase().trim();
-  const encoded = encodeURIComponent(pbFilter('email ~ {:email}', { email: clean }));
-  const list = await pbAdminFetch(`/api/collections/hr_profiles/records?filter=${encoded}&perPage=20`);
-  const items: PbRow[] = list?.items || [];
-  const item = items.find((p) => (p.email || '').toLowerCase().trim() === clean);
+  const item = await adminFindProfileByEmail(email);
   return item ? { id: item.id, email: item.email, fullName: item.full_name } : null;
 }
 
@@ -199,9 +185,10 @@ export async function consumeOtp(email: string): Promise<void> {
 
 export async function setProfilePassword(profileId: string, newPassword: string): Promise<void> {
   const hashed = await hashPassword(newPassword);
-  await adminMergeExtras(profileId, { passwordChangedAt: new Date().toISOString() }); // signs out existing sessions
+  await recordPasswordChange(profileId); // signs out existing sessions
   await pbAdminFetch(`/api/collections/hr_profiles/records/${profileId}`, {
     method: 'PATCH',
     body: JSON.stringify({ password: hashed }),
   });
+  await recordPasswordChange(profileId); // again: a sign-in with the old password may have begun in between
 }

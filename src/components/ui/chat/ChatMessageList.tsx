@@ -21,6 +21,7 @@ interface ChatMessageListProps {
   messageLimit: number;
   setMessageLimit: React.Dispatch<React.SetStateAction<number>>;
   isLoading: boolean;
+  loadFailed: boolean;
   filteredMessages: Message[];
   currentUserEmail: string;
   senderLabel: (m: Message) => string;
@@ -37,7 +38,7 @@ interface ChatMessageListProps {
   typingNames: string[];
 }
 
-export function ChatMessageList({ clearHeader, scrollRef, messages, messageLimit, setMessageLimit, isLoading, filteredMessages, currentUserEmail, senderLabel, emailToProfile, normEmail, canForward, openForwardModal, mentionLabels, docTagList, onOpenImage, viewersForMessage, openMessageViewers, currentUserRole, typingNames }: ChatMessageListProps) {
+export function ChatMessageList({ clearHeader, scrollRef, messages, messageLimit, setMessageLimit, isLoading, loadFailed, filteredMessages, currentUserEmail, senderLabel, emailToProfile, normEmail, canForward, openForwardModal, mentionLabels, docTagList, onOpenImage, viewersForMessage, openMessageViewers, currentUserRole, typingNames }: ChatMessageListProps) {
   return (
     <div ref={scrollRef} role="log" aria-live="polite" aria-relevant="additions" aria-label="Messages" className={`flex-1 overflow-y-auto px-4 py-4 space-y-3 min-h-0 max-md:pb-[calc(var(--float-bottom,0px)+0.5rem)] ${clearHeader ? 'max-md:pt-[calc(var(--float-top,0px)+0.5rem)]' : ''}`}>
       {messages.length >= messageLimit && (
@@ -46,7 +47,8 @@ export function ChatMessageList({ clearHeader, scrollRef, messages, messageLimit
         </div>
       )}
       {isLoading && <ChatSkeleton />}
-      {!isLoading && messages.length === 0 && (
+      {loadFailed && <EmptyState py={6} size="xs">Could not load messages. Check your connection.</EmptyState>}
+      {!isLoading && !loadFailed && messages.length === 0 && (
         <EmptyState py={6} size="xs">No messages yet. Be the first to write one.</EmptyState>
       )}
       {!isLoading && messages.length > 0 && filteredMessages.length === 0 && (

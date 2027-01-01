@@ -469,19 +469,23 @@ export const profileActions = {
       }
     }
 
+    // Pay and job-application records go through the server and must really be gone: if either fails, stop here with the account
+    // still in place, so the deletion can be run again.
+    if (email) {
+      await Promise.all([deletePayrollForEmployeeAdmin(id), deleteCareerApplicationsForEmailAdmin(email)]);
+    }
+
     // Everything else, deleted in parallel — each resource type is
     // independent, so one failing shouldn't block the others.
     const deletions: Promise<unknown>[] = [];
     if (email) {
       deletions.push(
-        deletePayrollForEmployeeAdmin(id),
         pbListByEmailField('hr_timesheets', 'employee_id', email)
           .then(rows => Promise.allSettled(rows.map((r: PbRow) => pbDelete('hr_timesheets', r.id)))),
         pbListByEmailField('hr_tasks', 'assigned_email', email)
           .then(rows => Promise.allSettled(rows.map((r: PbRow) => pbDelete('hr_tasks', r.id)))),
         pbListByEmailField('hr_tickets', 'employee_email', email)
           .then(rows => Promise.allSettled(rows.map((r: PbRow) => pbDelete('hr_tickets', r.id)))),
-        deleteCareerApplicationsForEmailAdmin(email),
         // Absence records (with the deductions they carry), mouse-idle logs and the shift-tab heartbeat: all keyed by this email, and
         // all used to survive the deletion, so a removed employee kept showing (and counting) on the Absence Deductions screen.
         pbListByEmailField('hr_absence_records', 'employeeEmail', email)

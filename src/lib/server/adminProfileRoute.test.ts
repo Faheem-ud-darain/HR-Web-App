@@ -100,6 +100,14 @@ describe('taking over an account through its e-mail', () => {
     target.email = 'e@x.us'; target.role = 'employee';
     expect((await POST(req('POST', { profileId: ID, updates: { email: 'new@x.us' } }))).status).toBe(200);
   });
+  it("stops HR redirecting an Admin's pay, but not an employee's", async () => {
+    session = { email: 'hr@x.us', role: 'hr' };
+    target.role = 'admin';
+    expect((await POST(req('POST', { profileId: ID, updates: { accountNumber: '999' } }))).status).toBe(403);
+    expect((await POST(req('POST', { profileId: ID, updates: { accountNumber: '', jobTitle: 'x' } }))).status).toBe(200);
+    target.role = 'employee';
+    expect((await POST(req('POST', { profileId: ID, updates: { accountNumber: '999' } }))).status).toBe(200);
+  });
   it('refuses an e-mail another account already uses, on edit and on create, even for an Admin', async () => {
     session = { email: 'boss@x.us', role: 'admin' };
     emailOwner = { id: 'someoneelse0001' };

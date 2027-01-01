@@ -6,12 +6,11 @@ export const SESSION_ROLES: readonly SessionRole[] = ['admin', 'hr', 'employee',
 /** The live role and whether the account is still active. `null` profile = the account no longer exists. */
 export interface LiveAccount { role?: unknown; offboarded?: unknown; passwordChangedAt?: unknown }
 
-/** True when the password was changed after this token was issued, so the sign-in it proves no longer counts. */
-export function signedInBeforePasswordChange(account: LiveAccount | null, issuedAtSeconds: number | undefined): boolean {
+/** True when the password was changed after the sign-in behind this token began, so that sign-in no longer counts. Times in milliseconds. */
+export function signedInBeforePasswordChange(account: LiveAccount | null, issuedAtMs: number | undefined): boolean {
   const changed = typeof account?.passwordChangedAt === 'string' ? Date.parse(account.passwordChangedAt) : NaN;
-  if (Number.isNaN(changed) || issuedAtSeconds === undefined) return false;
-  // A token's issue time has no milliseconds: compare whole seconds so one issued right after the change is kept.
-  return issuedAtSeconds < Math.floor(changed / 1000);
+  if (Number.isNaN(changed) || issuedAtMs === undefined) return false;
+  return issuedAtMs < changed;
 }
 
 /** The role to use for this request, or null when the account is gone, offboarded or has no valid role. */

@@ -54,6 +54,7 @@ export async function GET(request: Request) {
     }));
     return NextResponse.json({ items, page: result.page, totalItems: result.totalItems, totalPages: result.totalPages });
   } catch (err) {
-    return NextResponse.json({ error: String(err) }, { status: 500 });
+    console.error('[tracking/screenshots GET] error:', err);
+    return NextResponse.json({ error: 'Could not load the screenshots.' }, { status: 500 });
   }
 }

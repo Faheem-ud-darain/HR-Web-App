@@ -6,6 +6,7 @@
 // Why this isn't nodemailer: Cloudflare Workers / Edge runtime does not
 // support raw TCP/TLS socket connections required by nodemailer. By using
 // Resend's REST API via standard fetch, we remain 100% compatible.
+import { timeoutSignal } from './fetchRetry';
 
 export async function sendOtpEmail(toEmail: string, otp: string): Promise<void> {
   const apiKey = process.env.RESEND_API_KEY;
@@ -19,6 +20,7 @@ export async function sendOtpEmail(toEmail: string, otp: string): Promise<void> 
 
   const res = await fetch('https://api.resend.com/emails', {
     method: 'POST',
+    signal: timeoutSignal(15000),
     headers: {
       'Content-Type': 'application/json',
       'Authorization': `Bearer ${apiKey}`,

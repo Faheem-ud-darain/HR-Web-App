@@ -48,8 +48,8 @@ describe('currentRole', () => {
   it('refuses a token issued before the password was changed, and keeps one issued after', async () => {
     const changed = Date.UTC(2026, 10, 4, 12);
     db.extras = { data: { passwordChangedAt: new Date(changed + 500).toISOString() } };
-    expect(await currentRole('a@x.com', 'hr', changed + 1000, changed / 1000 - 1)).toBeNull();
-    expect(await currentRole('a@x.com', 'hr', changed + 2000, changed / 1000)).toBe('hr');
+    expect(await currentRole('a@x.com', 'hr', changed + 1000, changed + 100)).toBeNull(); // same second, just before
+    expect(await currentRole('a@x.com', 'hr', changed + 2000, changed + 500)).toBe('hr');
   });
 
   it('looks the account up once a minute, then again, so a change takes effect within a minute', async () => {

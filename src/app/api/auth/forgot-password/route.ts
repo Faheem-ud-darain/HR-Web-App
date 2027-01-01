@@ -32,18 +32,11 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Enter a valid email address.' }, { status: 400 });
   }
 
-  const GENERIC_OK = NextResponse.json({
-    message: 'If an account exists for that email, a reset code has been sent.',
-  });
-
   try {
     const profile = await findProfileByEmail(email);
-    if (!profile) {
-      // Don't reveal whether the email exists.
-      return GENERIC_OK;
-    }
-
-    const otpResult = await createAndStoreOtp(profile.email);
+    // Run the same cooldown and daily limit for an address with no account: otherwise those answers say which addresses have one.
+    // Its code is stored but never sent.
+    const otpResult = await createAndStoreOtp(profile?.email ?? email);
 
     if (!otpResult.ok) {
       if (otpResult.reason === 'daily_limit_exceeded') {
@@ -62,7 +55,7 @@ export async function POST(req: NextRequest) {
     }
 
     try {
-      await sendOtpEmail(profile.email, otpResult.otp);
+      if (profile) await sendOtpEmail(profile.email, otpResult.otp);
     } catch (emailErr) {
       console.error('[forgot-password] Failed to send OTP email:', emailErr);
       return NextResponse.json(

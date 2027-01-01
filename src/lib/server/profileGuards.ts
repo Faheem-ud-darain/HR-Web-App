@@ -3,7 +3,9 @@
 // only. Without this an HR user could make themselves Admin (and then pay the company), or take over an Admin account by resetting its
 // password or moving its e-mail to an address they control and using Forgot Password.
 export interface GuardSession { email: string; role: string }
-export interface GuardTarget { email?: string; role?: string }
+export interface GuardTarget { email?: string; role?: string; bankName?: string; accountNumber?: string; iban?: string }
+/** Where an HR or Admin account's pay goes. */
+export const BANK_KEYS = ['bankName', 'accountNumber', 'iban'] as const;
 
 const PRIVILEGED = new Set(['admin', 'hr']);
 const isPrivileged = (role?: string) => PRIVILEGED.has(String(role || '').toLowerCase());
@@ -36,6 +38,9 @@ export function canChangeProfile(args: { session: GuardSession; target: GuardTar
     if (updates && changesEmail(updates, target.email)) return deny('Only an Admin can change the e-mail of an HR or Admin account.');
     if (updates && ['offboarded', 'offboardDate', 'offboardingStatus'].some(key => key in updates)) {
       return deny('Only an Admin can offboard or reinstate an HR or Admin account.');
+    }
+    if (updates && BANK_KEYS.some(key => updates[key] !== undefined && String(updates[key] ?? '').trim() !== String(target[key] ?? '').trim())) {
+      return deny('Only an Admin can change the bank details of an HR or Admin account.');
     }
   }
   return { ok: true };

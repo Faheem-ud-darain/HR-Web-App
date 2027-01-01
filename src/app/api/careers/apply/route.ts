@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
-import { adminHasAppliedForPosition, adminCreateCareerApplication, adminAddNotification } from '@/lib/pbAdmin';
+import { isPbId } from '@/lib/server/profileGuards';
+import { pbAdminFetch, adminHasAppliedForPosition, adminCreateCareerApplication, adminAddNotification } from '@/lib/pbAdmin';
 import { rateLimitByIp } from '@/lib/rateLimit';
 import { cleanText, cleanEmail } from '@/lib/sanitize';
 import type { PbRow } from '@/lib/pbTypes';
@@ -26,21 +27,26 @@ export async function POST(request: Request) {
   // Public, unauthenticated form: every field is normalised and capped here,
   // regardless of what the client-side inputs already enforce.
   const positionId = cleanText(body?.positionId, { max: 64 });
-  const positionTitle = cleanText(body?.positionTitle, { max: 150 });
+  const claimedTitle = cleanText(body?.positionTitle, { max: 150 });
   const applicantName = cleanText(body?.applicantName, { max: 100 });
   const applicantEmail = cleanEmail(body?.applicantEmail);
   const coverLetter = cleanText(body?.coverLetter, { max: 5000, multiline: true });
 
-  if (!positionId || !positionTitle || !applicantName || !applicantEmail) {
+  if (!positionId || !claimedTitle || !applicantName || !applicantEmail) {
     // cleanEmail() returns '' for anything that isn't a plausible address.
     const hasEmailInput = typeof body?.applicantEmail === 'string' && body.applicantEmail.trim() !== '';
-    if (positionId && positionTitle && applicantName && hasEmailInput) {
+    if (positionId && claimedTitle && applicantName && hasEmailInput) {
       return NextResponse.json({ error: 'Enter a valid email address.' }, { status: 400 });
     }
     return NextResponse.json({ error: 'Missing required fields.' }, { status: 400 });
   }
 
   try {
+    // The title goes into a notification to all HR and Admin, so it comes from the open position, never from this public request.
+    const position = isPbId(positionId) ? await pbAdminFetch(`/api/collections/hr_careers/records/${positionId}`).catch(() => null) : null;
+    const positionTitle = cleanText(position?.title, { max: 150 });
+    if (!positionTitle) return NextResponse.json({ error: 'This position is no longer open.' }, { status: 404 });
+
     const alreadyApplied = await adminHasAppliedForPosition(positionId, applicantEmail);
     if (alreadyApplied) {
       return NextResponse.json(
