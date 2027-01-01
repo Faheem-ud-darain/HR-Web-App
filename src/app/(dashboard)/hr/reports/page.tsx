@@ -156,7 +156,7 @@ export default function ReportsPage() {
         <div className="md:hidden space-y-3 p-4">
           {filteredEmployees.map((emp) => (
             <div key={emp.id} className="bg-white border border-slate-200 rounded-xl p-4 space-y-3 shadow-sm">
-              <div className="flex items-start justify-between gap-2" onClick={() => setSelectedProfileEmail(emp.email)}>
+              <div className="flex items-start justify-between gap-2 cursor-pointer" onClick={() => setSelectedProfileEmail(emp.email)} role="button" tabIndex={0} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSelectedProfileEmail(emp.email); } }}>
                 <div className="flex items-center gap-3">
                   <Avatar src={emp.profilePicture} name={emp.fullName} size={40} />
                   <div>

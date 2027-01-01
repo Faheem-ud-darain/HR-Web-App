@@ -12,6 +12,7 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    ".playwright-mcp/**", // local browser-test scripts, not in the repository
     // Not this app's source: vendored/third-party or generated code, native
     // project folders, and the separately-packaged desktop tracker (Python).
     ".agents/**",

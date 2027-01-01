@@ -204,7 +204,7 @@ export default function ReportsPage() {
         <div className="md:hidden space-y-3 p-4">
           {pageItems.map((emp) => (
             <div key={emp.id} className="bg-white border border-slate-200 rounded-xl p-4 space-y-3 shadow-sm">
-              <div className="flex items-center gap-3 cursor-pointer" onClick={() => setSelectedProfileEmail(emp.email)}>
+              <div className="flex items-center gap-3 cursor-pointer" onClick={() => setSelectedProfileEmail(emp.email)} role="button" tabIndex={0} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSelectedProfileEmail(emp.email); } }}>
                 <Avatar src={emp.profilePicture} name={emp.fullName} size={36} />
                 <div className="flex-1 min-w-0">
                   <div className="font-bold text-slate-900 text-sm truncate">{displayName(emp, 'admin')}</div>

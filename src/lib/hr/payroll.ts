@@ -54,11 +54,12 @@ export async function getPayrollForEmployeeAdmin(employeeId: string): Promise<Pb
 // rest of deleteEmployee's cleanup.
 export async function deletePayrollForEmployeeAdmin(employeeId: string): Promise<void> {
   const token = getAuthToken();
-  if (!token) return;
-  await fetch(`${API_BASE}/api/admin/payroll?employeeId=${encodeURIComponent(employeeId)}`, {
+  if (!token) throw new Error('Not signed in.');
+  const res = await fetch(`${API_BASE}/api/admin/payroll?employeeId=${encodeURIComponent(employeeId)}`, {
     method: 'DELETE',
     headers: { Authorization: `Bearer ${token}` },
-  }).catch(() => {});
+  });
+  if (!res.ok) throw new Error('Could not delete the payroll records.');
 }
 
 // Employee/HR/Admin's OWN salary data, via the new server-side

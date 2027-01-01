@@ -18,10 +18,11 @@
 // hr_rate_limits, the latter shared with src/lib/rateLimit.ts's login rate
 // limiting).
 
-import { pbAdminFetch, adminFindByField, adminUpsertByField, adminDeleteByField } from './pbAdmin';
+import { pbAdminFetch, adminFindByField, adminUpsertByField, adminDeleteByField, adminFindProfileByEmail } from './pbAdmin';
+import { recordPasswordChange } from './server/passwordChanges';
+import { checkRateLimit, clearRateLimit, refundRateLimit } from './rateLimit';
 import { hashPassword } from './serverAuth';
-import { pbFilter } from '@/lib/pbFilter';
-import type { PbRow, PbJson } from '@/lib/pbTypes';
+import type { PbJson } from '@/lib/pbTypes';
 
 const OTP_COLLECTION = 'hr_password_reset_otps';
 const RATE_LIMIT_COLLECTION = 'hr_rate_limits';
@@ -80,28 +81,20 @@ async function setRlRecord(rlKey: string, value: PbJson): Promise<void> {
   await adminUpsertByField(RATE_LIMIT_COLLECTION, 'rate_key', rlKey, value);
 }
 
-// Same case-insensitivity fix as adminFindProfileByEmail in pbAdmin.ts: an
-// exact `email = "<lowercased>"` filter silently misses any profile whose
-// email was ever saved with mixed case (e.g. "Faheem@delcargo.us"), because
-// PocketBase's "=" filter is a plain case-sensitive SQLite comparison. That
-// silently broke the Forgot Password flow for any such account — the OTP
-// request would look up zero profiles and (correctly, to avoid leaking
-// which emails exist) respond as if it succeeded, so no code ever arrived
-// and there was no visible error to explain why. Fixed by fetching
-// candidates with "~" (case-insensitive contains) and resolving to the
-// exact address in JS.
 export async function findProfileByEmail(email: string): Promise<{ id: string; email: string; fullName: string } | null> {
-  const clean = email.toLowerCase().trim();
-  const encoded = encodeURIComponent(pbFilter('email ~ {:email}', { email: clean }));
-  const list = await pbAdminFetch(`/api/collections/hr_profiles/records?filter=${encoded}&perPage=20`);
-  const items: PbRow[] = list?.items || [];
-  const item = items.find((p) => (p.email || '').toLowerCase().trim() === clean);
+  const item = await adminFindProfileByEmail(email);
   return item ? { id: item.id, email: item.email, fullName: item.full_name } : null;
 }
 
+// Guesses are counted here as well as on the code itself: the counter is atomic, so many guesses sent at once cannot share one attempt.
+const attemptsKey = (email: string) => `otp_attempts_${otpEmailKey(email)}`;
+
 function generateOtp(): string {
-  // 6-digit numeric code, zero-padded.
-  return String(Math.floor(100000 + Math.random() * 900000));
+  // 6-digit numeric code from a cryptographic source. Values past the last whole multiple of 900000 are drawn again, so no code is likelier.
+  const limit = Math.floor(0x1_0000_0000 / 900000) * 900000;
+  const draw = new Uint32Array(1);
+  do crypto.getRandomValues(draw); while (draw[0] >= limit);
+  return String(100000 + (draw[0] % 900000));
 }
 
 export type CreateOtpResult =
@@ -140,6 +133,7 @@ export async function createAndStoreOtp(email: string): Promise<CreateOtpResult>
   const otp = generateOtp();
   const record: OtpRecord = { otp, expiresAt: now + OTP_TTL_MS, attempts: 0 };
   await setOtpRecord(email, record);
+  await clearRateLimit(attemptsKey(email)); // a new code starts with all its guesses
 
   // Update Rate Limit record
   const newCount = rl.count + 1;
@@ -169,7 +163,8 @@ export async function verifyOtp(email: string, submittedOtp: string): Promise<Ve
     return { ok: false, reason: 'expired' };
   }
 
-  if (record.attempts >= MAX_ATTEMPTS) {
+  const allowed = record.attempts < MAX_ATTEMPTS && (await checkRateLimit(attemptsKey(email), MAX_ATTEMPTS, OTP_TTL_MS)).allowed;
+  if (!allowed) {
     await deleteOtpRecord(email);
     return { ok: false, reason: 'too_many_attempts' };
   }
@@ -179,6 +174,8 @@ export async function verifyOtp(email: string, submittedOtp: string): Promise<Ve
     return { ok: false, reason: 'incorrect' };
   }
 
+  // A right code is not a wrong guess: the same code is checked again when the new password is submitted.
+  await refundRateLimit(attemptsKey(email));
   return { ok: true };
 }
 
@@ -188,8 +185,10 @@ export async function consumeOtp(email: string): Promise<void> {
 
 export async function setProfilePassword(profileId: string, newPassword: string): Promise<void> {
   const hashed = await hashPassword(newPassword);
+  await recordPasswordChange(profileId); // signs out existing sessions
   await pbAdminFetch(`/api/collections/hr_profiles/records/${profileId}`, {
     method: 'PATCH',
     body: JSON.stringify({ password: hashed }),
   });
+  await recordPasswordChange(profileId); // again: a sign-in with the old password may have begun in between
 }

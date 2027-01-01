@@ -1,9 +1,10 @@
 import React, { forwardRef } from 'react';
 import type { Icon, IconProps } from '@phosphor-icons/react';
-import * as Ph from '@phosphor-icons/react/dist/ssr';
+import * as Ph from './iconShapes';
 
 // Every icon the app uses, tagged with its own name (data-icon="bell") so each one can have its own motion in
-// globals.css ("Icon motion"). Import icons from here, never straight from @phosphor-icons/react/dist/ssr.
+// globals.css ("Icon motion"). Import icons from here, never straight from @phosphor-icons/react/dist/ssr. The drawings are in
+// iconShapes.ts: after adding an icon here, run node scripts/generate-icon-shapes.mjs.
 function named(name: string, Base: Icon): Icon {
   const Named = forwardRef<SVGSVGElement, IconProps>((props, ref) => <Base ref={ref} data-icon={name} {...props} />);
   Named.displayName = `Icon(${name})`;

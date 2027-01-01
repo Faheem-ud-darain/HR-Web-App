@@ -1,6 +1,7 @@
 // Drafts an HR reply to ONE ticket. The ticket text is redacted here, on the server (names, e-mails and
 // phone numbers hidden), so the model provider never learns who the employee is. The model has no tools
 // and no records in this mode: it only reads the redacted ticket text and the general company rules.
+import { timeoutSignal } from '../fetchRetry';
 import { redactText } from './redact';
 import { KNOWLEDGE } from './prompt';
 import { MODELS } from './chat';
@@ -41,6 +42,7 @@ export async function runTicketDraft(input: TicketDraftInput, apiKey: string, op
     try {
       const res = await fetchImpl('https://api.groq.com/openai/v1/chat/completions', {
         method: 'POST',
+        signal: timeoutSignal(30000),
         headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({ model, messages, temperature: 0.4, max_tokens: 600 }),
       });

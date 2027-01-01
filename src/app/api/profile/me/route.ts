@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
-import { requireSession, verifyPassword, hashPassword } from '@/lib/serverAuth';
+import { requireSession, verifyPassword, hashPassword, signSessionToken } from '@/lib/serverAuth';
 import type { PbRow } from '@/lib/pbTypes';
+import { recordPasswordChange } from '@/lib/server/passwordChanges';
 import { classifySelfProfilePatch } from '@/lib/profileSelfFields';
 import { cleanLayout } from '@/lib/core/dashboardLayout';
 import { DOCS_BUDGET_BYTES, cleanChangeRequests, docSizesByItem, missingResubmissions, overBudgetMessage, storedDocsBytes } from '@/lib/core/onboarding';
@@ -132,7 +133,10 @@ export async function PATCH(request: Request) {
         return NextResponse.json({ error: 'New password must be at least 6 characters.' }, { status: 400 });
       }
       const hashed = await hashPassword(body.newPassword);
+      // Signs out every session opened with the old password; this one gets a fresh token below.
+      await recordPasswordChange(profile.id);
       await adminUpdateProfile(profile.id, { password: hashed });
+      await recordPasswordChange(profile.id);
       // Plan 013 step 2: a successful self-service password change is
       // exactly the event mustChangePassword (set on onboarding approval
       // or an admin-triggered reset — see admin/profile/route.ts) exists
@@ -141,7 +145,7 @@ export async function PATCH(request: Request) {
       if (existingExtras.mustChangePassword) {
         await adminMergeExtras(profile.id, { mustChangePassword: false });
       }
-      return NextResponse.json({ ok: true });
+      return NextResponse.json({ ok: true, token: await signSessionToken({ email: session.email, role: session.role }) });
     }
 
     // Someone HR sent back must send every item HR marked. Checked before anything is written.

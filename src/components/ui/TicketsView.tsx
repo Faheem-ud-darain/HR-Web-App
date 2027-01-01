@@ -150,7 +150,7 @@ export function TicketsView({ role }: TicketsViewProps) {
   };
 
   const { data: allProfiles } = useProfiles();
-  const { data: allTickets, isLoading: ticketsLoading, refetch: refetchTickets, isFetching: isFetchingTickets } = useTickets(
+  const { data: allTickets, isLoading: ticketsLoading, isLoadingError: ticketsFailed, refetch: refetchTickets, isFetching: isFetchingTickets } = useTickets(
     ticketLimit,
     statusFilter === 'all' ? undefined : statusFilter,
   );
@@ -246,7 +246,7 @@ export function TicketsView({ role }: TicketsViewProps) {
             dept={deptFilter}
             onDept={setDeptFilter}
           />
-          <TicketListPanel visibleTickets={visibleTickets} selectedTicket={selectedTicket} setSelectedTicket={setSelectedTicket} isEmp={isEmp} isTicketLiveWithHR={isTicketLiveWithHR} nameFor={nameFor} currentEmail={currentEmail} ticketsLoading={ticketsLoading} tickets={tickets} setStatusFilter={setStatusFilter} setSearchQuery={setSearchQuery} allTickets={allTickets} ticketLimit={ticketLimit} setTicketLimit={setTicketLimit} isFetchingTickets={isFetchingTickets} onNewTicket={isEmp ? () => setIsNewOpen(true) : undefined} />
+          <TicketListPanel visibleTickets={visibleTickets} selectedTicket={selectedTicket} setSelectedTicket={setSelectedTicket} isEmp={isEmp} isTicketLiveWithHR={isTicketLiveWithHR} nameFor={nameFor} currentEmail={currentEmail} ticketsLoading={ticketsLoading} ticketsFailed={ticketsFailed} tickets={tickets} setStatusFilter={setStatusFilter} setSearchQuery={setSearchQuery} allTickets={allTickets} ticketLimit={ticketLimit} setTicketLimit={setTicketLimit} isFetchingTickets={isFetchingTickets} onNewTicket={isEmp ? () => setIsNewOpen(true) : undefined} />
         </div>
 
         {/* Conversation panel: a fixed full-screen overlay on mobile. `keyboardHeight` lifts its content above the

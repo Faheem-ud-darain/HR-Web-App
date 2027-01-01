@@ -88,7 +88,8 @@ The collections are defined in the live PocketBase admin; `pb_schema.json` and `
 `hr_timesheets`, `hr_absence_records`, `hr_screenshots`, `hr_notifications`, `hr_tickets`,
 `hr_payroll_breakdowns`, `hr_system_state`). Several collections hold a small `data` JSON column keyed
 by a unique field. Changes to the live schema are made deliberately through
-`/api/admin/schema-migration` actions (dry run first) — never by editing production by hand.
+`/api/admin/schema-migration` actions (dry run first) — never by editing production by hand. Those actions only add
+collections, fields and indexes (plus one leave-date backfill); none of them reads or deletes records or opens a collection.
 
 ## 8. Known gaps
 

@@ -40,8 +40,8 @@ export async function POST(req: NextRequest) {
   if (!email || !otp) {
     return NextResponse.json({ error: 'Email and code are required.' }, { status: 400 });
   }
-  if (!newPassword || newPassword.length < 4) {
-    return NextResponse.json({ error: 'Choose a password at least 4 characters long.' }, { status: 400 });
+  if (!newPassword || newPassword.length < 6) {
+    return NextResponse.json({ error: 'Choose a password at least 6 characters long.' }, { status: 400 });
   }
 
   try {

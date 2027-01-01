@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useState } from 'react';
-import { formatMoney, getFinalLeavePayout, saveProfileExtras, useLeaves, useWarehouses, type Profile } from '@/lib/hrData';
+import { errMsg } from '@/lib/errors';
+import { formatMoney, getFinalLeavePayout, updateProfileAdmin, useLeaves, useWarehouses, type Profile } from '@/lib/hrData';
 import type { OffboardForm as OffboardValues, ViewerRole } from '@/lib/core/userProfile';
 import { ConfirmDialog } from '../ConfirmDialog';
 import { EditProfileForm } from './EditProfileForm';
@@ -45,7 +46,7 @@ export function ProfileCardBody({ profile, viewerRole, canManage, onChanged, onC
       // Company policy: the remaining PTO/Sick bank is paid out in full at contract end, and so is the reserved salary
       // (the automatic first-month withhold plus any manual note). Offboarding only flips flags on the profile: chat
       // history, tasks, tickets and documents stay where they are. Only "Delete Account Permanently" removes data.
-      await saveProfileExtras(profile.id, {
+      await updateProfileAdmin(profile.id, {
         offboarded: true,
         offboardDate: new Date().toISOString().split('T')[0],
         offboardingStatus: {
@@ -57,6 +58,8 @@ export function ProfileCardBody({ profile, viewerRole, canManage, onChanged, onC
       setPendingOffboard(null);
       setMode('view');
       await onChanged();
+    } catch (err) {
+      alert(errMsg(err));
     } finally {
       setOffboarding(false);
     }

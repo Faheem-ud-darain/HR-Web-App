@@ -1,5 +1,6 @@
 // Runs one assistant turn: sends the conversation to a free Groq model with the fixed read-only tools,
 // executes the tool calls the model asks for, and returns the final answer. Edge-safe (fetch only).
+import { timeoutSignal } from '../fetchRetry';
 import { defaultActions, type AssistantAction, type AssistantRole } from './tools';
 import { demoRunner, type ToolRunner } from './runner';
 import { systemPrompt } from './prompt';
@@ -59,6 +60,7 @@ async function runWithModel(model: string, history: ChatMessage[], apiKey: strin
   for (let round = 0; round < MAX_ROUNDS; round++) {
     const send = () => fetchImpl(GROQ_URL, {
       method: 'POST',
+      signal: timeoutSignal(30000),
       headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({ model, messages, tools: defs, temperature: 0.2, max_tokens: 700 }),
     });

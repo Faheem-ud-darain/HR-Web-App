@@ -11,7 +11,7 @@ import { useQuery } from '@tanstack/react-query';
 import { getAuthToken } from '../session';
 import { API_BASE } from '../apiBase';
 import type { CareerPosition, CareerApplicationStatus, CareerApplication } from './types';
-import { pbList, pbCreate, pbDelete } from './shared';
+import { pbListStrict, pbCreate, pbDelete } from './shared';
 import type { PbRow } from '@/lib/pbTypes';
 
 function toCareer(c: PbRow): CareerPosition {
@@ -19,7 +19,7 @@ function toCareer(c: PbRow): CareerPosition {
 }
 
 export function useCareers(options: { enabled?: boolean } = {}) {
-  return useQuery({ enabled: options.enabled ?? true, queryKey: ['hr_careers'], queryFn: async () => (await pbList('hr_careers')).map(toCareer) });
+  return useQuery({ enabled: options.enabled ?? true, queryKey: ['hr_careers'], queryFn: async () => (await pbListStrict('hr_careers')).map(toCareer) });
 }
 
 export async function getCareerApplicationsAdmin(): Promise<CareerApplication[]> {
@@ -28,7 +28,7 @@ export async function getCareerApplicationsAdmin(): Promise<CareerApplication[]>
   const res = await fetch(`${API_BASE}/api/admin/careers/applications`, {
     headers: { Authorization: `Bearer ${token}` },
   });
-  if (!res.ok) return [];
+  if (!res.ok) throw new Error('Could not load the applications.');
   const data = await res.json();
   return (data.applications || []) as CareerApplication[];
 }
@@ -64,15 +64,12 @@ export async function getCareerApplicationsForEmailAdmin(email: string): Promise
 
 export async function deleteCareerApplicationsForEmailAdmin(email: string): Promise<void> {
   const token = getAuthToken();
-  if (!token) return;
-  try {
-    await fetch(`${API_BASE}/api/admin/careers/applications?email=${encodeURIComponent(email)}`, {
-      method: 'DELETE',
-      headers: { Authorization: `Bearer ${token}` },
-    });
-  } catch {
-    // best-effort, same as the other independent purge branches in deleteEmployee
-  }
+  if (!token) throw new Error('Not signed in.');
+  const res = await fetch(`${API_BASE}/api/admin/careers/applications?email=${encodeURIComponent(email)}`, {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (!res.ok) throw new Error('Could not delete the job applications.');
 }
 
 export const careerActions = {

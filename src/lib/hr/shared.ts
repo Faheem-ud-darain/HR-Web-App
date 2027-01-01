@@ -327,7 +327,7 @@ export async function pbGetAllTrackerSignals(field: string): Promise<{ email: st
   // Coalesced: the dashboard sweeps, the Tracking page poll and any other
   // caller asking within a few seconds share one request.
   return coalesce(`tsig:${field}`, 3000, async () => {
-    const rows = await pbList('hr_tracker_signals', { fields: `email,${field}` });
+    const rows = await pbListStrict('hr_tracker_signals', { fields: `email,${field}` });
     return rows
       .filter(r => r[field] != null)
       .map(r => ({ email: r.email, value: r[field] }));

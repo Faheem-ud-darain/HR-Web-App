@@ -24,7 +24,7 @@ export function LoggedInDevicesCard({ email }: { email: string }) {
   const router = useRouter();
   const [removingId, setRemovingId] = useState<string | null>(null);
 
-  const { data, refetch } = useQuery({
+  const { data, refetch, isLoadingError } = useQuery({
     queryKey: ['user_sessions', email.toLowerCase()],
     enabled: !!email,
     queryFn: async () => {
@@ -73,7 +73,9 @@ export function LoggedInDevicesCard({ email }: { email: string }) {
         </p>
       </div>
       <div className="divide-y divide-slate-100">
-        {sessions === null ? (
+        {isLoadingError ? (
+          <div className="px-6 py-6 text-center text-xs font-semibold text-slate-400">Could not load your devices.</div>
+        ) : sessions === null ? (
           <div className="px-6 py-6 text-center text-xs font-semibold text-slate-400">Loading…</div>
         ) : sessions.length === 0 ? (
           <div className="px-6 py-6 text-center text-xs font-semibold text-slate-400">No active devices found.</div>

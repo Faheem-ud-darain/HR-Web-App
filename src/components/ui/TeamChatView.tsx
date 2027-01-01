@@ -71,7 +71,7 @@ export function TeamChatView({ teams: propTeams, currentUserEmail, currentUserRo
   }, [teams, activeTeamId]);
 
   const [messageLimit, setMessageLimit] = useState(50);
-  const { data: messages = [], isLoading } = useMessages(activeTeamId, messageLimit);
+  const { data: messages = [], isLoading, isLoadingError } = useMessages(activeTeamId, messageLimit);
   const { data: teamDocuments = [] } = useTeamDocuments(activeTeamId);
   const docTagList = teamDocuments.map(d => ({ title: d.title, url: d.fileUrl }));
 
@@ -219,6 +219,7 @@ export function TeamChatView({ teams: propTeams, currentUserEmail, currentUserRo
               messageLimit={messageLimit}
               setMessageLimit={setMessageLimit}
               isLoading={isLoading}
+              loadFailed={isLoadingError}
               filteredMessages={filters.filteredMessages}
               currentUserEmail={currentUserEmail}
               senderLabel={senderLabel}

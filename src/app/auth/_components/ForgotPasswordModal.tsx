@@ -102,7 +102,7 @@ export function ForgotPasswordModal({ initialEmail, onClose, onFinished }: { ini
   const resetPassword = async () => {
     setError('');
     if (otp.trim().length !== 6) return setError('Enter the 6-digit code from your email.');
-    if (!newPassword || newPassword.length < 4) return setError('Choose a password at least 4 characters long.');
+    if (!newPassword || newPassword.length < 6) return setError('Choose a password at least 6 characters long.');
     if (newPassword !== confirmPassword) return setError('Passwords do not match.');
     setLoading(true);
     const result = await post('reset-password', { email: clean, otp: otp.trim(), newPassword });

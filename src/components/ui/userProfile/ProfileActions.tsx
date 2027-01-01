@@ -1,8 +1,9 @@
 'use client';
 
 import React, { useState } from 'react';
+import { errMsg } from '@/lib/errors';
 import { DownloadSimpleIcon as Download, TrashIcon as Trash2 } from '@/components/ui/icons';
-import { hrActions, saveProfileExtras, type Profile } from '@/lib/hrData';
+import { hrActions, updateProfileAdmin, type Profile } from '@/lib/hrData';
 import { Button } from '../Button';
 import { ConfirmDialog } from '../ConfirmDialog';
 import { useEmployeeArchive } from './useEmployeeArchive';
@@ -29,8 +30,11 @@ export function ProfileActions({ profile, onEdit, onOffboard, onChanged, onDelet
     if (reactivating) return;
     setReactivating(true);
     try {
-      await saveProfileExtras(profile.id, { offboarded: false, offboardDate: undefined, offboardingStatus: undefined });
+      // null, not undefined: a missing key would leave the stored value in place.
+      await updateProfileAdmin(profile.id, { offboarded: false, offboardDate: null, offboardingStatus: null });
       await onChanged();
+    } catch (err) {
+      alert(errMsg(err));
     } finally {
       setReactivating(false);
     }

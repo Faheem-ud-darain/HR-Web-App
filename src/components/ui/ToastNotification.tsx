@@ -5,6 +5,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { BellIcon as Bell, XIcon as X } from '@/components/ui/icons';
 import { pb } from '@/lib/pocketbase';
 import { getSessionEmail, getSessionRole } from '@/lib/session';
+import { useSessionEmail } from '@/lib/useSession';
 
 interface ToastMsg {
   id: string;
@@ -17,7 +18,11 @@ export function ToastNotification() {
   const [toasts, setToasts] = useState<ToastMsg[]>([]);
   const queryClient = useQueryClient();
 
+  // Only for someone signed in: a visitor to the public pages has no notifications and should open no live connection.
+  const sessionEmail = useSessionEmail();
+
   useEffect(() => {
+    if (!sessionEmail) return;
     let unsubscribed = false;
 
     // subscribe() returns a Promise that rejects if the initial realtime
@@ -79,7 +84,7 @@ export function ToastNotification() {
         // Nothing to clean up if the subscription never actually connected.
       });
     };
-  }, [queryClient]);
+  }, [queryClient, sessionEmail]);
 
   const dismissToast = (id: string) => {
     setToasts(prev => prev.filter(t => t.id !== id));

@@ -21,6 +21,7 @@ interface TicketListPanelProps {
   nameFor: (name: string) => string;
   currentEmail: string;
   ticketsLoading: boolean;
+  ticketsFailed: boolean;
   tickets: Ticket[];
   setStatusFilter: React.Dispatch<React.SetStateAction<"all" | "open" | "closed">>;
   setSearchQuery: React.Dispatch<React.SetStateAction<string>>;
@@ -32,7 +33,7 @@ interface TicketListPanelProps {
   onNewTicket?: () => void;
 }
 
-export function TicketListPanel({ visibleTickets, selectedTicket, setSelectedTicket, isEmp, isTicketLiveWithHR, nameFor, currentEmail, ticketsLoading, tickets, setStatusFilter, setSearchQuery, allTickets, ticketLimit, setTicketLimit, isFetchingTickets, onNewTicket }: TicketListPanelProps) {
+export function TicketListPanel({ visibleTickets, selectedTicket, setSelectedTicket, isEmp, isTicketLiveWithHR, nameFor, currentEmail, ticketsLoading, ticketsFailed, tickets, setStatusFilter, setSearchQuery, allTickets, ticketLimit, setTicketLimit, isFetchingTickets, onNewTicket }: TicketListPanelProps) {
   return (
     <div className="space-y-2 lg:max-h-[550px] lg:overflow-y-auto lg:pr-1">
       {visibleTickets.map(t => {
@@ -79,7 +80,10 @@ export function TicketListPanel({ visibleTickets, selectedTicket, setSelectedTic
         );
       })}
       {ticketsLoading && <ListSkeleton rows={5} />}
-      {!ticketsLoading && visibleTickets.length === 0 && tickets.length === 0 && (
+      {ticketsFailed && (
+        <EmptyState bordered py={12} size="xs">Could not load tickets. Check your connection.</EmptyState>
+      )}
+      {!ticketsLoading && !ticketsFailed && visibleTickets.length === 0 && tickets.length === 0 && (
         <EmptyState bordered py={12} size="xs" action={onNewTicket && <Button type="button" size="sm" onClick={onNewTicket}>File a ticket</Button>}>
           {onNewTicket ? 'No tickets yet. Need help from HR or Technical Support?' : 'No tickets yet.'}
         </EmptyState>

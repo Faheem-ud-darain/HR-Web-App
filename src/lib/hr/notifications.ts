@@ -14,7 +14,7 @@ import type {
   Announcement, Profile, MaintenanceNotice, NotificationCategory,
   NotificationPrefs, Notification, NotificationReadMap,
 } from './types';
-import { pbCreate, pbUpdate, pbDelete, pbList, pbFindByField, pbUpsertByField, pbGetKV, pbGetKVStrict, pbSetKV, pbGetReadMap, pbMarkRead, pbGetIdSetMap, pbMarkIdsInField, viewsRowEmail, type ReadScope } from './shared';
+import { pbCreate, pbUpdate, pbDelete, pbListStrict, pbFindByField, pbUpsertByField, pbGetKV, pbGetKVStrict, pbSetKV, pbGetReadMap, pbMarkRead, pbGetIdSetMap, pbMarkIdsInField, viewsRowEmail, type ReadScope } from './shared';
 import { hrActions } from '../hrData';
 import { POLL_MS, POLL_OPTIONS } from './polling';
 import { getSessionEmail, getSessionRole } from '../session';
@@ -140,7 +140,7 @@ export function useNotifications(limit: number = DEFAULT_NOTIFICATION_LIMIT) {
         return res.items.map(toNotification);
       } catch (err) {
         console.error('[hrData] getList error in hr_notifications:', err);
-        return [];
+        throw err; // the last good list stays on screen
       }
     },
     // Keep showing the current page while a bigger one ("Load older") loads,
@@ -169,7 +169,7 @@ export function useHrAdminLineNotifications(options: { enabled?: boolean } = {})
         return res.items.map(toNotification);
       } catch (err) {
         console.error('[hrData] getList error in hr_admin_line notifications:', err);
-        return [];
+        throw err; // the last good list stays on screen
       }
     },
     refetchInterval: every(POLL_MS.notifications),
@@ -181,7 +181,7 @@ export function useAnnouncements(options: { enabled?: boolean } = {}) {
   return useQuery({
     enabled: options.enabled ?? true,
     queryKey: ['hr_announcements'],
-    queryFn: async () => (await pbList('hr_announcements', { sort: '-created' })).map(toAnnouncement),
+    queryFn: async () => (await pbListStrict('hr_announcements', { sort: '-created' })).map(toAnnouncement),
     refetchInterval: every(POLL_MS.announcements),
     ...POLL_OPTIONS,
   });
@@ -365,7 +365,7 @@ export const notificationActions = {
   // See MaintenanceNotice above for why this is a separate system from
   // Announcement rather than an "important announcement" variant.
   getMaintenanceNotices: (): Promise<MaintenanceNotice[]> =>
-    pbList('hr_maintenance_notices', { sort: '-created' }).then(rows => rows.map(toMaintenanceNotice)),
+    pbListStrict('hr_maintenance_notices', { sort: '-created' }).then(rows => rows.map(toMaintenanceNotice)),
 
   // Creates the notice AND broadcasts a real hr_notifications row (category
   // 'maintenance') to all four roles so it shows in every dashboard's bell
